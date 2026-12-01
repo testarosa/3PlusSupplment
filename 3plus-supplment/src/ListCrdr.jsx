@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { BillingListHeader, BillingPager } from "./components/BillingListControls";
 import BillingUserFilter from "./components/BillingUserFilter";
+import ActionIcon from "./components/CrdrTemplateActionIcon";
+import { CrdrPrintDialog } from "./components/CrdrPrintButton";
+import { buildSavedCrdrPrintReport } from "./crdrPrintReport";
 import { selectBillingUserId } from "./store/slices/authSlice";
 import { formatBillingDate } from "./billingDates";
 import "./ListCrdr.css";
-import { searchCrdrs, supportsCrdrUserSearch } from "./api/crdrs";
+import { getCrdrPrintData, searchCrdrs, supportsCrdrUserSearch } from "./api/crdrs";
 import { formatApAmount } from "./api/accountsPayable";
 
 const PAGE_SIZE = 10;
@@ -36,6 +39,10 @@ function CrdrList({ userId }) {
   const [filters, setFilters] = useState(() => ({ ...initialFilters, userName: userId }));
   const [request, setRequest] = useState(() => ({ filters, page: 1 }));
   const [response, setResponse] = useState(null);
+  const [printingId, setPrintingId] = useState(null);
+  const [printReport, setPrintReport] = useState(null);
+  const [printError, setPrintError] = useState("");
+  const printRequest = useRef(null);
   const { page } = request;
   const active = response?.request === request ? response : null;
   const loading = !active;
@@ -65,6 +72,31 @@ function CrdrList({ userId }) {
     return () => controller.abort();
   }, [request, page]);
 
+  useEffect(() => () => printRequest.current?.abort(), []);
+
+  async function handleReprint(row) {
+    if (printRequest.current) return;
+    const controller = new AbortController();
+    printRequest.current = controller;
+    setPrintingId(row.id);
+    setPrintError("");
+    try {
+      const stored = await getCrdrPrintData(row.id, controller.signal);
+      if (!controller.signal.aborted) setPrintReport(buildSavedCrdrPrintReport(stored));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setPrintError(error.response?.status === 404
+          ? "Printable data for this note could not be found."
+          : "Could not load the saved CR/DR for reprint. Try again.");
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        printRequest.current = null;
+        setPrintingId(null);
+      }
+    }
+  }
+
   const handleInputChange = (event) => {
     const { name, value } = event.target;
     setFilters((prev) => ({ ...prev, [name]: value }));
@@ -84,7 +116,9 @@ function CrdrList({ userId }) {
   return (
     <div className="crdr-list-page billing-list-page">
       <BillingListHeader title="Credit / Debit Notes" description="Search credit and debit records."
-        createPath="/crdr/create" createLabel="Create Note" />
+        createPath="/crdr/create" createLabel="Create Note" createIcon={<ActionIcon name="add" />}>
+        <Link className="btn outline billing-icon-action" to="/crdr/batch" title="Create CR/DR Batch" aria-label="Create CR/DR Batch"><ActionIcon name="copy" /></Link>
+      </BillingListHeader>
 
       <section className="panel filters-panel" aria-label="Search filters">
         <form className="filter-grid" data-creator-filter={supportsCrdrUserSearch || undefined}
@@ -138,7 +172,7 @@ function CrdrList({ userId }) {
             />
           </label>
 
-          <button type="submit" className="btn outline" disabled={loading}>{loading ? "Searching..." : "Search"}</button>
+          <button type="submit" className="btn outline billing-icon-action" disabled={loading} title="Search" aria-label={loading ? "Searching notes" : "Search notes"}><ActionIcon name="search" /></button>
         </form>
       </section>
 
@@ -153,6 +187,7 @@ function CrdrList({ userId }) {
           {!loading && <BillingPager page={page} totalPages={totalPages} onPageChange={(nextPage) => setRequest({ ...request, page: nextPage })} />}
         </header>
 
+        {printError && <div className="error-row" role="alert">{printError}</div>}
         <div className={`table-wrapper ${loading ? "is-loading" : ""}`}>
           {error && <div className="error-row" role="alert">{error}</div>}
 
@@ -188,7 +223,20 @@ function CrdrList({ userId }) {
                       {formatApAmount(row.total, row.currency)}
                     </td>
                     <td role="cell" className="billing-numeric">
-                      <button type="button" className="btn outline" onClick={() => handleEditCrdr(row)}>Edit</button>
+                      <div className="crdr-row-actions">
+                        {supportsCrdrUserSearch && <button type="button" className="btn outline crdr-reprint-button"
+                          disabled={printingId !== null} aria-label={`Reprint ${row.memoNumber || "CR/DR note"}`}
+                          aria-busy={printingId === row.id || undefined}
+                          title={printingId === row.id ? "Opening print preview..." : "Reprint CR/DR"}
+                          onClick={() => void handleReprint(row)}>
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+                            <path d="M6 14h12v7H6zM6 12h.01" />
+                          </svg>
+                        </button>}
+                        <button type="button" className="btn outline billing-icon-action" title={`Edit ${row.memoNumber || "CR/DR note"}`} aria-label={`Edit ${row.memoNumber || "CR/DR note"}`} onClick={() => handleEditCrdr(row)}><ActionIcon name="edit" /></button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -197,6 +245,7 @@ function CrdrList({ userId }) {
           )}
         </div>
       </section>
+      {printReport && <CrdrPrintDialog report={printReport} onClose={() => setPrintReport(null)} />}
     </div>
   );
 }

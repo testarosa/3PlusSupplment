@@ -1,0 +1,6 @@
+.ap-vendor-mapping-dialog { width: min(38rem, calc(100vw - 2rem)); max-height: calc(100vh - 3rem); padding: 1.5rem; border: 1px solid #c7d3cc; border-radius: 16px; color: #19372d; background: #fff; overflow: visible; box-shadow: 0 18px 80px #12281c55; }
+.ap-vendor-mapping-dialog::backdrop { background: #10291c88; }
+.ap-vendor-mapping-dialog h2 { margin: 0 0 .6rem; }
+.ap-vendor-mapping-dialog .field { display: flex; flex-direction: column; gap: .4rem; margin: 1rem 0; }
+.ap-vendor-mapping-dialog .action-row { margin-top: 1.2rem; }
+@media (max-height: 650px) { .ap-vendor-mapping-dialog { overflow-y: auto; } }

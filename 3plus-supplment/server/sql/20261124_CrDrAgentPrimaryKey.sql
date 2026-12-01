@@ -1,0 +1,10 @@
+USE [PLUSSupplment];
+GO
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF COL_LENGTH(N'dbo.CrDrAgent', N'Id') IS NULL
+    ALTER TABLE dbo.CrDrAgent ADD Id int IDENTITY(1,1) NOT NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.CrDrAgent') AND type = 'PK')
+    EXEC(N'ALTER TABLE dbo.CrDrAgent ADD CONSTRAINT PK_CrDrAgent PRIMARY KEY (Id);');
+COMMIT TRANSACTION;
+GO

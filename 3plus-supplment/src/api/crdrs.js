@@ -1,3 +1,4 @@
+import { resolveCrdrAgentMapping } from "./crdrAgentMappings";
 import axios from "axios";
 import { PLUS_SERVICE_PATH, PORTAL_API_PATH, buildInvoiceApiUrl } from "./config";
 
@@ -11,6 +12,18 @@ const parseMaybeJson = (payload) => {
 };
 
 export const supportsCrdrUserSearch = Boolean(PLUS_SERVICE_PATH);
+
+export async function getCrdrPrintData(id, signal) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Invalid CR/DR ID.");
+  const { data } = await axios.get(`${PLUS_SERVICE_PATH}/api/credit-debit-memos/memos/${id}/print-data`, {
+    signal, timeout: 25_000,
+  });
+  if (data?.memo?.id !== id || typeof data.memo.memoNumber !== "string" ||
+      !data.memo.memoNumber.trim() || !Array.isArray(data.lines)) {
+    throw new Error("The billing service did not return a complete printable CR/DR.");
+  }
+  return data;
+}
 
 export async function searchCrdrs(filters, page, pageSize, signal) {
   const supplied = (value) => value?.trim() || undefined;
@@ -68,7 +81,7 @@ export async function getCrdrById(crdrId) {
 }
 
 //reference number
-export async function getCrdrByRefNumber(refNo) {
+export async function getCrdrByRefNumber(refNo, signal) {
   const trimmed = String(refNo ?? "").trim();
   if (!trimmed) {
     throw new Error("refNo is required");
@@ -77,6 +90,8 @@ export async function getCrdrByRefNumber(refNo) {
   try {
     const resp = await axios.get(endpoint, {
       params: { refNo: trimmed },
+      signal,
+      timeout: 25_000,
       headers: { accept: "text/plain" },
       responseType: "text",
     });
@@ -88,9 +103,9 @@ export async function getCrdrByRefNumber(refNo) {
   }
 }
 
-export async function findCrdrAirShipment(search) {
+export async function findCrdrAirShipment(search, signal) {
   const endpoint = buildInvoiceApiUrl("/Crdr/GetAirImportShipment");
-  const { data } = await axios.get(endpoint, { params: { search }, timeout: 25_000 }).catch((error) => {
+  const { data } = await axios.get(endpoint, { params: { search }, signal, timeout: 25_000 }).catch((error) => {
     if (error.response?.status === 404) return { data: null };
     throw error;
   });
@@ -101,7 +116,7 @@ export async function findCrdrAirShipment(search) {
   return data;
 }
 
-export async function saveCrdr(payload, { userId = "" } = {}) {
+export async function saveCrdr(payload, { userId = "", timeout } = {}) {
   if (!payload || typeof payload !== "object") {
     throw new Error("payload is required");
   }
@@ -114,6 +129,7 @@ export async function saveCrdr(payload, { userId = "" } = {}) {
     const resp = await axios.post(endpoint, payload, {
       headers: { accept: "text/plain", "Content-Type": "application/json" },
       responseType: "text",
+      timeout,
     });
 
     return parseMaybeJson(resp?.data);
@@ -123,13 +139,19 @@ export async function saveCrdr(payload, { userId = "" } = {}) {
   }
 }
 
-export async function extractCrdrDocument(file) {
+export async function extractCrdrDocument(file, signal) {
   const response = await axios.post(`${PORTAL_API_PATH}/crdr-ai/extract`, file, {
     headers: { "Content-Type": file.type },
-    timeout: 100_000,
+      timeout: 210_000,
+    signal,
   });
   if (!Array.isArray(response.data?.lines) || !response.data.lines.length) {
     throw new Error("3Plus AI extraction is unavailable on this portal.");
+  }
+  // Register the issuer for every successful extraction, including notes needing other review.
+  if (response.data.agentName?.trim()) {
+    try { response.data.agentMapping = await resolveCrdrAgentMapping(response.data.agentName, signal); }
+    catch { signal?.throwIfAborted(); } // Keep the extracted charges; review can retry the mapping lookup.
   }
   return response.data;
 }

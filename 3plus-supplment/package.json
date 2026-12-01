@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.10.1",
+    "@zip.js/zip.js": "2.25.0",
     "axios": "^1.13.2",
+    "pdf-lib": "1.17.1",
     "react": "^19.2.0",
     "react-datepicker": "^8.9.0",
     "react-dom": "^19.2.0",

@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 import { Link, useLocation } from 'react-router-dom'
 import { BillingListHeader, BillingPager } from './components/BillingListControls'
 import BillingUserFilter from './components/BillingUserFilter'
+import ActionIcon from './components/CrdrTemplateActionIcon'
 import { getApDraftKey, getApInvoiceTotals, readApDrafts } from './apInvoiceDrafts'
 import { apApiError, formatApAmount, searchApInvoices } from './api/accountsPayable'
 import { formatBillingDate } from './billingDates'
@@ -98,7 +99,9 @@ function ApInvoiceList({ draftKey, userId }) {
   return (
     <div className="crdr-list-page ap-list-page billing-list-page">
       <BillingListHeader title="AP Invoices" description="Search and manage vendor invoices."
-        createPath="/ap-invoices/create" createLabel="Create AP Invoice" />
+        createPath="/ap-invoices/create" createLabel="Create AP Invoice" createIcon={<ActionIcon name="add"/>}>
+        <Link className="btn outline billing-icon-action" to="/ap-invoices/batch" title="Create AP batch" aria-label="Create AP batch"><ActionIcon name="copy"/></Link>
+      </BillingListHeader>
 
       {state?.apInvoiceCreated && <p className="ap-list-status" role="status">
         AP invoice saved to PLUS (ID {state.apInvoiceCreated}).
@@ -123,7 +126,7 @@ function ApInvoiceList({ draftKey, userId }) {
                 onChange={(event) => setFilters({ ...filters, [name]: event.target.value })} />
             </label>
           ))}
-          <button className="btn outline" type="submit">Search</button>
+          <button className="btn outline billing-icon-action" type="submit" title="Search" aria-label="Search"><ActionIcon name="search"/></button>
         </form>
       </section>
 
@@ -173,8 +176,8 @@ function ApInvoiceList({ draftKey, userId }) {
                       <td role="cell" data-label="Due date">{formatBillingDate(dueDate)}</td>
                       <td role="cell" data-label="Total" className={'ap-result-total' + (total < 0 ? ' ap-negative' : '')}>{displayTotal}</td>
                       <td role="cell" className="ap-result-total">
-                        <Link className="btn outline" to={showDrafts ? '/ap-invoices/edit/' + encodeURIComponent(id) : '/ap-invoices/records/' + id + '/edit'}
-                          aria-label={'Edit ' + invoiceNo}>Edit</Link>
+                        <Link className="btn outline billing-icon-action" to={showDrafts ? '/ap-invoices/edit/' + encodeURIComponent(id) : '/ap-invoices/records/' + id + '/edit'}
+                          title={'Edit ' + invoiceNo} aria-label={'Edit ' + invoiceNo}><ActionIcon name="edit"/></Link>
                       </td>
                     </tr>
                 ))}

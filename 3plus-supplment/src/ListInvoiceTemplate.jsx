@@ -1,3 +1,7 @@
+import CrdrTemplateHeading from './components/CrdrTemplateHeading'
+import CrdrTemplateActionIcon from './components/CrdrTemplateActionIcon'
+import './CrdrTemplateWorkspace.css'
+import './InvoiceTemplateWorkspace.css'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
@@ -239,13 +243,10 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
   }, [rows, page])
 
   return (
-    <div className="templates-shell">
-      <section className="panel template-hero">
-        <div className="hero-text">
-          <p className="eyebrow"></p>
-          <h2>Invoice Templates</h2>
-        </div>
-      </section>
+    <div className="templates-shell crdr-template-workspace invoice-template-workspace">
+      <CrdrTemplateHeading title="Invoice templates" subtitle="Reusable invoice charges for your customers.">
+        <button type="button" className="btn primary template-icon-action" title="New template" aria-label="New template" onClick={handleCreate}><CrdrTemplateActionIcon name="add" /></button>
+      </CrdrTemplateHeading>
 
       <section className="panel template-search">
         <form className="search-form" onSubmit={doSearch}>
@@ -253,7 +254,7 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
             <span>Template name</span>
             <input
               className="search-input"
-              placeholder="Try crunchy..."
+              placeholder="Search template name"
               value={filters.name}
               onChange={(e) => updateFilter('name', e.target.value)}
             />
@@ -281,14 +282,14 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
             <span>Bill To Name</span>
             <input
               className="search-input"
-              placeholder="Try crunchy..."
+              placeholder="Search bill-to name"
               value={filters.billToName}
               onChange={(e) => updateFilter('billToName', e.target.value)}
             />
           </label>
           <div className="search-actions">
-            <button type="submit" className="btn primary" disabled={loading}>
-              {loading ? 'Searching…' : 'Search templates'}
+            <button type="submit" className="btn primary template-icon-action" title="Search templates" aria-label="Search templates" disabled={loading}>
+              <CrdrTemplateActionIcon name="search" />
             </button>
           </div>
         </form>
@@ -297,20 +298,18 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
       <section className="panel table-panel">
         <header className="table-header">
           <div>
-            <h3>Invoice Template Item(s)</h3>
-            <p>{stats.total} record(s) • showing user, bill-to, terms, and freight.</p>
+            <h3>Saved templates</h3>
+            <p>{stats.total} templates</p>
           </div>
           <div className="search-actions">
-            <button type="button" className="btn outline" onClick={handleCreate}>
-              Create Template
-            </button>
-            <button type="button" className="btn ghost" onClick={doSearch} disabled={loading}>
-              {loading ? 'Refreshing…' : 'Refresh list'}
+
+            <button type="button" className="btn outline template-icon-action" title="Refresh templates" aria-label="Refresh templates" onClick={doSearch} disabled={loading}>
+              <CrdrTemplateActionIcon name="refresh" />
             </button>
           </div>
         </header>
         <div className={`table-wrapper ${loading ? 'is-loading' : ''}`}>
-          {!loading && !error && rows.length > 0 && (
+          {!loading && !error && rows.length > PAGE_SIZE && (
             <div className="pagination-bar" role="navigation" aria-label="Template pages">
               <div className="pagination-meta">
                 Rows per page: {PAGE_SIZE} • {pageRange.start}-{pageRange.end} of {pageRange.total}
@@ -354,7 +353,7 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
               </div>
             </div>
           )}
-          <table>
+          <table className="templates-table">
             <thead>
               <tr>
                 <th>User / Customer</th>
@@ -408,31 +407,21 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
                   <td>
                     <div className="action-btns">
                       <button
-                        className="edit-btn"
+                        className="btn outline template-icon-action" title="Edit template"
                         onClick={() => handleEdit(row)}
                         aria-label={`Edit template ${row.id}`}
                         disabled={detailLoadingId === row.id}
                       >
-                        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                          <path d="M3 21v-3.75L14.06 6.19l3.75 3.75L6.75 21H3z" fill="currentColor" opacity="0.9"/>
-                          <path d="M20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor"/>
-                        </svg>
-                        <span className="btn-label">{detailLoadingId === row.id ? 'Loading…' : 'Edit'}</span>
+                        <CrdrTemplateActionIcon name="edit" />
                       </button>
 
                       <button
-                        className="delete-btn"
+                        className="btn danger template-icon-action" title="Delete template"
                         onClick={() => handleDelete(row.id)}
                         aria-label={`Delete template ${row.id}`}
                         disabled={deleteLoadingId === row.id}
                       >
-                        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                          <path d="M6 7h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          <path d="M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          <path d="M19 7l-1 12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          <path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                        </svg>
-                        <span className="btn-label">{deleteLoadingId === row.id ? 'Deleting…' : 'Delete'}</span>
+                        <CrdrTemplateActionIcon name="delete" />
                       </button>
                     </div>
                   </td>

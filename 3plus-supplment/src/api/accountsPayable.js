@@ -33,9 +33,9 @@ export async function findApVendors(search, signal) {
   return data
 }
 
-export async function findApAirShipment(reference) {
+export async function findApAirShipment(reference, signal) {
   const { data } = await axios.get(PLUS_SERVICE_PATH + '/api/air-import/shipment-by-reference', {
-    params: { reference }, timeout: 30_000,
+    params: { reference }, signal, timeout: 30_000,
   }).catch((error) => {
     if (error.response?.status === 404) return { data: null }
     throw error

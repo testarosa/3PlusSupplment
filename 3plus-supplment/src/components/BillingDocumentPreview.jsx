@@ -2,7 +2,7 @@ import { useId } from 'react'
 import './BillingDocumentPreview.css'
 
 export default function BillingDocumentPreview({
-  title, detail, fields, columns, rows, chargeBadge, chargeControls, totals = [], checks,
+  title, detail, fields, headerControls, columns, rows, chargeBadge, chargeControls, totals = [], checks,
   applied, blocker, disabled, applyDisabled, hasCharges, onApply, onDismiss,
 }) {
   const heading = useId()
@@ -21,6 +21,7 @@ export default function BillingDocumentPreview({
         </span>
       </header>
 
+      {headerControls}
       <dl className="billing-preview-facts">
         {fields.map(([label, value]) => (
           <div key={label}>

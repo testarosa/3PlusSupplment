@@ -18,3 +18,16 @@ export function formatBillingDate(value) {
   const date = new Date(calendarDate ? calendarDate[0] + 'T00:00:00Z' : value)
   return Number.isNaN(date.getTime()) ? '-' : formatter.format(date)
 }
+
+export function getApDueDate(invoiceDate, dueDate) {
+  if (dueDate) return dueDate
+  if (!isBillingCalendarDate(invoiceDate)) return ''
+  const date = new Date(invoiceDate + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + 30)
+  return date.toISOString().slice(0, 10)
+}
+
+export function updateApInvoiceDate(invoice, invoiceDate) {
+  const usesDefault = !invoice.dueDate || invoice.dueDate === getApDueDate(invoice.invoiceDate, '')
+  return {...invoice, invoiceDate, dueDate: usesDefault ? getApDueDate(invoiceDate, '') : invoice.dueDate}
+}

@@ -1,6 +1,238 @@
 @import "./CreateInvoice.css";
 
-.crdr-create-page .crdr-source-grid {
+.crdr-create-page {
+	scroll-margin-top: .75rem;
+}
+
+.crdr-workbench {
+	position: sticky;
+	top: .5rem;
+	z-index: 8;
+	min-width: 0;
+	padding: .35rem;
+	border: 1px solid var(--portal-line);
+	border-radius: 10px;
+	background: var(--portal-surface);
+	box-shadow: 0 4px 12px #202b2410;
+}
+
+.crdr-step-list {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: .3rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.crdr-step-button {
+	display: flex;
+	align-items: center;
+	gap: .55rem;
+	width: 100%;
+	min-height: 48px;
+	padding: .35rem .55rem;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--portal-ink);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.crdr-step-button:hover:not(:disabled) {
+	background: var(--portal-paper);
+}
+
+.crdr-step-button[aria-current="step"] {
+	border-color: #cfd5c4;
+	background: #edf0e6;
+}
+
+.crdr-step-button:disabled {
+	cursor: default;
+}
+
+.crdr-step-number {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 1.55rem;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: var(--portal-paper);
+	font-size: .75rem;
+	font-weight: 700;
+}
+
+.crdr-step-button[aria-current="step"] .crdr-step-number {
+	background: var(--portal-forest);
+	color: white;
+}
+
+.crdr-step-label {
+	display: grid;
+	min-width: 0;
+	gap: .08rem;
+	font-size: .85rem;
+	line-height: 1.15;
+}
+
+.crdr-step-label small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--portal-muted);
+	font-size: .72rem;
+}
+
+.crdr-stage:not([hidden]) {
+	display: grid;
+	gap: .7rem;
+	min-width: 0;
+}
+
+.crdr-create-page [hidden] {
+	display: none;
+}
+
+.crdr-stage-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: .5rem;
+}
+
+.crdr-stage > .panel > .crdr-stage-actions {
+	margin-top: .7rem;
+}
+
+.crdr-create-page .crdr-stage .panel-heading {
+	margin-bottom: .65rem;
+}
+
+.crdr-create-page .crdr-stage .panel-heading p {
+	margin: .12rem 0 0;
+}
+
+.crdr-create-page .crdr-stage .panel-heading .crdr-container-summary {
+	margin-top: .4rem;
+	font-size: .85rem;
+	color: var(--portal-muted);
+}
+
+.crdr-container-summary strong {
+	color: var(--portal-forest);
+}
+
+.crdr-create-page .line-table .crdr-container-column {
+	width: 7.5rem;
+	text-align: center;
+}
+
+.crdr-create-page .line-table .crdr-container-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: .25rem;
+	font-size: .8rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.crdr-create-page .line-table .crdr-container-toggle input {
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
+	accent-color: var(--portal-forest);
+}
+
+.crdr-charge-value {
+	display: grid;
+	gap: .2rem;
+	min-width: 0;
+}
+
+.crdr-charge-extended {
+	color: var(--portal-forest);
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+}
+
+.crdr-charge-rate {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: .35rem;
+	font-size: .75rem;
+	color: var(--portal-muted);
+}
+
+@media (max-width: 700px) {
+	.crdr-create-page .line-panel:has(.crdr-container-charge-table) .line-table-wrapper {
+		overflow-x: auto;
+	}
+
+	.crdr-create-page .line-table.crdr-container-charge-table {
+		min-width: 35rem;
+	}
+}
+
+.crdr-review-summary {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+	gap: .65rem;
+	margin: 0;
+	padding: .65rem .85rem;
+	border-radius: 7px;
+	background: var(--portal-paper);
+}
+
+.crdr-review-summary dt {
+	color: var(--portal-muted);
+	font-size: .75rem;
+}
+
+.crdr-review-summary dd {
+	margin: .14rem 0 0;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.crdr-create-page .crdr-reference-reset {
+	justify-self: start;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--portal-accent);
+	font: inherit;
+	font-size: .75rem;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+@media (max-width: 720px) {
+	.crdr-step-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.crdr-step-button {
+		min-height: 43px;
+	}
+}
+
+@media (max-width: 480px) {
+	.crdr-review-summary {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.crdr-review-summary > :first-child {
+		grid-column: 1 / -1;
+	}
+}
+
+.crdr-create-page .crdr-source-grid:not([hidden]) {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 	gap: 1rem;
@@ -23,12 +255,46 @@
 	font: 700 1.4rem/1.1 var(--portal-display);
 }
 
-.crdr-create-page .crdr-bill-notice {
-	padding: .6rem .8rem;
-	border-inline-start: 3px solid var(--portal-orange);
-	background: var(--portal-tint);
-	color: var(--portal-ink);
+.crdr-create-page {
+	--crdr-review-ink: #674818;
+	--crdr-review-line: #e9d6a9;
+	--crdr-review-surface: #fbf5e6;
+}
+
+.crdr-review-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: .5rem;
+	min-width: 0;
+	margin-block-start: .55rem;
+	padding: .55rem .7rem;
+	border: 1px solid var(--crdr-review-line);
+	border-radius: 7px;
+	background: var(--crdr-review-surface);
+	color: var(--crdr-review-ink);
+	font-size: .85rem;
+	line-height: 1.4;
 	overflow-wrap: anywhere;
+}
+
+.crdr-review-notice svg {
+	flex: none;
+	width: 1.05rem;
+	height: 1.05rem;
+	margin-block-start: .08rem;
+}
+
+.crdr-create-page .hero-copy .crdr-review-notice {
+	width: fit-content;
+	max-width: 100%;
+}
+
+.crdr-create-page .billing-company-notice {
+	color: var(--crdr-review-ink);
+}
+
+.crdr-create-page .billing-company-field input[aria-invalid="true"] {
+	border-color: #b98b43;
 }
 
 .crdr-create-page .crdr-source-card > p {
@@ -63,3 +329,22 @@
 	font-size: 0.62rem;
 	letter-spacing: 0.24em;
 }
+
+.crdr-profit-share { margin-top: 1rem; padding: 1rem; border: 1px solid #c99a54; border-radius: 10px; background: #fffbf0; }
+.crdr-profit-share h4 { margin: 0 0 .6rem; }
+.crdr-profit-share p { margin: .6rem 0; }
+
+.portal .workspace-content .crdr-create-page .line-table .crdr-container-column,
+.crdr-create-page .line-table .crdr-container-column {
+  text-align: center; vertical-align: middle; padding-left: 10px; padding-right: 10px;
+}
+.crdr-create-page .line-table .crdr-container-toggle { position: relative; width: 100%; margin: 0; }
+.crdr-create-page .line-table .crdr-container-toggle input[type=checkbox] { flex: 0 0 1rem; margin: 0; }
+.crdr-create-page .line-table .crdr-container-toggle span { position: absolute; left: calc(50% + 12px); white-space: nowrap; }
+
+.crdr-profit-calculator { border: 1px solid var(--portal-line, #dce1d8); border-radius: 8px; margin-top: 14px; padding: 14px; }
+.crdr-profit-calculator h4 { margin: 0 0 6px; font: 600 15px/1.3 'Segoe UI', Arial, sans-serif; }
+.crdr-profit-calculator p { font-size: 12px; margin: 6px 0; }
+.crdr-profit-calculator-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.crdr-profit-calculator-fields .field { min-width: 180px; flex: 1; }
+.crdr-profit-calculator-fields .field input, .crdr-profit-calculator-fields .field select { width: 100%; }

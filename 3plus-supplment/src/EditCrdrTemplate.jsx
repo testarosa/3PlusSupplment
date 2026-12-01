@@ -1,6 +1,12 @@
+import CrdrTemplateProfitShareSettings from './components/CrdrTemplateProfitShareSettings'
+import {getCrdrTemplateProfitShareIssue} from './crdrTemplateProfitShare'
+import { isCrdrProfitShare } from './crdrProfitShareFlag.js'
+import CrdrTemplateHeading from './components/CrdrTemplateHeading'
+import CrdrTemplateTotals from './components/CrdrTemplateTotals'
 import React, { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./EditCrdrTemplate.css";
+import './CrdrTemplateWorkspace.css'
 import { updateCrdrTemplate } from "./api/ListCrdrTemplate";
 
 const toNumberOrZero = (value) => {
@@ -19,6 +25,9 @@ const createDetailRow = (overrides = {}) => ({
 	description: overrides.description ?? "",
 	debit: overrides.debit ?? 0,
 	credit: overrides.credit ?? 0,
+  perContainer: overrides.perContainer === true,
+            perHbl: overrides.perHbl === true,
+  isProfitShare: isCrdrProfitShare(overrides),
 });
 
 const parseMaybeJson = (payload) => {
@@ -58,6 +67,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 			agent: source.agent ?? 0,
 			agentName: source.agentName ?? "",
 			term: source.term ?? 0,
+            profitShareMode: source.profitShareMode ?? '',
+            profitShareValue: source.profitShareValue ?? '',
 			details:
 				Array.isArray(source.details) && source.details.length
 					? source.details.map((row, idx) =>
@@ -73,13 +84,13 @@ function EditCrdrTemplate({ template, onCancel }) {
 	const [success, setSuccess] = useState(null);
 
 	const updateHeader = (field, value) => {
-		setForm((prev) => ({ ...prev, [field]: value }));
+		setForm((prev) => ({ ...prev, [field]: value, ...(value && field === 'perHbl' ? { perContainer: false } : value && field === 'perContainer' ? { perHbl: false } : {}) }));
 	};
 
 	const updateDetail = (index, field, value) => {
 		setForm((prev) => {
 			const next = Array.isArray(prev.details) ? [...prev.details] : [];
-			next[index] = { ...(next[index] || {}), [field]: value };
+			next[index] = { ...(next[index] || {}), [field]: value, ...(value && field === 'perHbl' ? { perContainer: false } : value && field === 'perContainer' ? { perHbl: false } : {}) };
 			return { ...prev, details: next };
 		});
 	};
@@ -131,6 +142,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 			return;
 		}
 
+        const profitIssue = getCrdrTemplateProfitShareIssue(form);
+        if (profitIssue) { setError(profitIssue); return; }
 		setSaving(true);
 		try {
 			const payload = {
@@ -141,6 +154,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 				agent: toNumberOrZero(form.agent),
 				agentName: String(form.agentName || "").trim(),
 				term: toNumberOrZero(form.term),
+                profitShareMode: form.profitShareMode || null,
+                profitShareValue: form.profitShareMode ? Number(form.profitShareValue) : null,
 				details: (form.details || [])
 					.map((d) => ({
 						detailId: toValidDetailId(d.detailId ?? d.id),
@@ -151,7 +166,10 @@ function EditCrdrTemplate({ template, onCancel }) {
 						ppcc: "",
 						debit: toNumberOrZero(d.debit),
 						credit: toNumberOrZero(d.credit),
-						pShare: "0",
+        perContainer: d.perContainer === true,
+            perHbl: d.perHbl === true,
+        isProfitShare: isCrdrProfitShare(d),
+						pShare: d.isProfitShare ? "1" : "0",
 						pShareField: "0",
 					}))
 					.filter((d) => !(toNumberOrZero(d.debit) === 0 && toNumberOrZero(d.credit) === 0)),
@@ -178,21 +196,12 @@ function EditCrdrTemplate({ template, onCancel }) {
 	};
 
 	return (
-		<div className="edit-crdr-template-page">
-			<section className="panel edit-crdr-template-hero">
-				<div>
-					<p className="eyebrow">CRDR TEMPLATE</p>
-					<h2>Edit CRDR Template</h2>
-					<p>Update template header and detail lines.</p>
-				</div>
-				<div className="hero-meta">
-					<span>Header ID: {form.headerId ?? "—"}</span>
-					<span>Agent: {form.agentName || "—"}</span>
-				</div>
-			</section>
+		<div className="edit-crdr-template-page crdr-template-workspace">
+			<button type="button" className="template-back" onClick={cancel} disabled={saving}>← Back to templates</button>
+      <CrdrTemplateHeading title="Edit CR/DR template" subtitle="Update the agent and default charge lines." />
 
 			<section className="panel">
-				<h3 style={{ marginTop: 0 }}>Header</h3>
+				<h3 style={{ marginTop: 0 }}>Template details</h3>
 				{error && <div className="error-row">{error}</div>}
 				{success && <div className="success-row">{success}</div>}
 				<div className="form-grid">
@@ -238,7 +247,7 @@ function EditCrdrTemplate({ template, onCancel }) {
 						/>
 					</label>
 					<label className="field">
-						<span>Term</span>
+						<span>Payment terms (days)</span>
 						<input
 							type="number"
 							value={form.term}
@@ -251,8 +260,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 			<section className="panel">
 				<div className="details-header">
 					<div>
-						<h3 style={{ marginTop: 0 }}>Details</h3>
-						<p style={{ margin: 0, opacity: 0.7 }}>Edit line item description, debit, and credit.</p>
+						<h3 style={{ marginTop: 0 }}>Charge lines</h3>
+						<p style={{ margin: 0, opacity: 0.7 }}>Choose Per container or Per HBL to apply shipment quantities when populated into a note.</p>
 					</div>
 					<button type="button" className="btn outline" onClick={addLine}>
 						+ Add line
@@ -267,6 +276,7 @@ function EditCrdrTemplate({ template, onCancel }) {
 								<th>Description</th>
 								<th style={{ textAlign: "right" }}>Debit</th>
 								<th style={{ textAlign: "right" }}>Credit</th>
+								<th className="template-container-heading">Per container</th><th className="template-container-heading">Per HBL</th><th className="template-container-heading">Profit share</th>
 								<th style={{ textAlign: "center" }}>Action</th>
 							</tr>
 						</thead>
@@ -276,7 +286,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 									<td style={{ textAlign: "center", color: "#64748b" }}>{idx + 1}</td>
 									<td>
 										<input
-											value={row.description ?? ""}
+											aria-label={`Line ${idx + 1} description`}
+                      value={row.description ?? ""}
 											onChange={(e) => updateDetail(idx, "description", e.target.value)}
 											onBlur={() => addLineIfLast(idx)}
 										/>
@@ -284,7 +295,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 									<td>
 										<input
 											type="number"
-											value={row.debit ?? 0}
+											step="0.01" aria-label={`Line ${idx + 1} debit`}
+                      value={row.debit ?? 0}
 											onChange={(e) => updateDetail(idx, "debit", e.target.value)}
 											onBlur={() => addLineIfLast(idx)}
 										/>
@@ -292,11 +304,18 @@ function EditCrdrTemplate({ template, onCancel }) {
 									<td>
 										<input
 											type="number"
-											value={row.credit ?? 0}
+											step="0.01" aria-label={`Line ${idx + 1} credit`}
+                      value={row.credit ?? 0}
 											onChange={(e) => updateDetail(idx, "credit", e.target.value)}
 											onBlur={() => addLineIfLast(idx)}
 										/>
 									</td>
+                  <td className="template-container-cell"><input type="checkbox" aria-label={`Line ${idx + 1} per container`}
+                    checked={row.perContainer === true} onChange={(e) => updateDetail(idx, 'perContainer', e.target.checked)} /></td>
+                  <td className="template-container-cell"><input type="checkbox" aria-label={`Line ${idx + 1} per HBL`}
+                    checked={row.perHbl === true} onChange={(e) => updateDetail(idx, 'perHbl', e.target.checked)} /></td>
+                  <td className="template-container-cell"><input type="checkbox" aria-label={`Line ${idx + 1} profit share`}
+                    checked={row.isProfitShare === true} onChange={(e) => updateDetail(idx, 'isProfitShare', e.target.checked)} /></td>
 									<td style={{ textAlign: "center" }}>
 										<button
 											type="button"
@@ -315,6 +334,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 				</div>
 			</section>
 
+<CrdrTemplateProfitShareSettings mode={form.profitShareMode} value={form.profitShareValue} onChange={updateHeader} disabled={saving} />
+      <CrdrTemplateTotals details={form.details} />
 			<section className="panel action-row">
 				<button type="button" className="btn ghost" onClick={cancel}>
 					Cancel

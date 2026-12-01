@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { findApBillingCodes } from '../api/accountsPayable'
+import './ApBillingCodeAutocomplete.css'
 
 export default function ApBillingCodeAutocomplete({ label, value, onChange, onSelect, onBlur, required, disabled, inputId, describedBy }) {
   const id = useId()
@@ -124,7 +125,7 @@ export default function ApBillingCodeAutocomplete({ label, value, onChange, onSe
           {!matches.length && <p role="status">{!result ? 'Looking up billing codes...'
             : result.failed ? 'Billing code suggestions are unavailable.' : 'No matching AP billing codes.'}</p>}
         </div>,
-        document.body,
+        input.current?.closest('dialog') ?? document.body,
       )}
     </>
   )

@@ -19,7 +19,7 @@ const normalizeAgentCompany = (row) => {
 }
 
 // GET /AgentCompany/SearchByName?companyName=...
-export async function searchAgentCompaniesByName(companyName) {
+export async function searchAgentCompaniesByName(companyName, signal) {
   const trimmed = String(companyName ?? '').trim()
   if (!trimmed) return []
 
@@ -30,6 +30,7 @@ export async function searchAgentCompaniesByName(companyName) {
   try {
     const resp = await axios.get(endpoint, {
       headers: { accept: 'text/plain, application/json' },
+      signal, timeout: 10_000,
     })
 
     const parsed = parseMaybeJson(resp?.data)

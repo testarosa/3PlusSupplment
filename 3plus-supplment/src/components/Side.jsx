@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { PortalIcon } from './PortalNav'
 
+const BillingAssistantReview = lazy(() => import('../BillingAssistantReview'))
 const ListInvoiceTemplate = lazy(() => import('../ListInvoiceTemplate'))
 const ListCrdrTemplates = lazy(() => import('../ListCrdrTemplates'))
 const ListCrdr = lazy(() => import('../ListCrdr'))
@@ -11,7 +12,9 @@ const CreateCrdrTemplate = lazy(() => import('../CreateCrdrTemplate'))
 const EditCrdrTemplate = lazy(() => import('../EditCrdrTemplate'))
 const CreateInvoice = lazy(() => import('../CreateInvoice'))
 const CreateCrdr = lazy(() => import('../CreateCrdr'))
+const CreateCrdrBatch = lazy(() => import('../CreateCrdrBatch'))
 const CreateApInvoice = lazy(() => import('../CreateApInvoice'))
+const CreateApBatch = lazy(() => import('../CreateApBatch'))
 const ListApInvoices = lazy(() => import('../ListApInvoices'))
 const EditApInvoice = lazy(() => import('../EditApInvoice'))
 const EditInvoice = lazy(() => import('../EditInvoice'))
@@ -64,11 +67,15 @@ function Side({ location, navigate, EditWrapper }) {
         <Route path="/invoices/create" element={<CreateInvoice />} />
         <Route path="/invoices/edit/:id" element={<EditInvoice />} />
         <Route path="/ap-invoices" element={<ListApInvoices />} />
+        <Route path="/ap-invoices/assistant/:id" element={<BillingAssistantReview />} />
+        <Route path="/crdr/assistant/:id" element={<BillingAssistantReview />} />
         <Route path="/ap-invoices/create" element={<CreateApInvoice key="create" />} />
+        <Route path="/ap-invoices/batch" element={<CreateApBatch />} />
         <Route path="/ap-invoices/edit/:id" element={<CreateApInvoice key="edit" />} />
         <Route path="/ap-invoices/records/:id/edit" element={<EditApInvoice />} />
         <Route path="/crdr" element={<ListCrdr />} />
         <Route path="/crdr/create" element={<CreateCrdr />} />
+        <Route path="/crdr/batch" element={<CreateCrdrBatch />} />
         <Route path="/crdr/edit/:id" element={<EditCrdr />} />
         <Route path="/crdr-templates" element={<ListCrdrTemplates />} />
         <Route path="/crdr-templates/create" element={<CreateCrdrTemplate />} />

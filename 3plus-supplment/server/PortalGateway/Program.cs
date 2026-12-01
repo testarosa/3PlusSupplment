@@ -129,6 +129,8 @@ app.MapPost("/session/logout", async (HttpContext context) =>
 
 var routes = new (string Method, string Path)[]
 {
+    ("POST", "/ApVendorMapping/Resolve"), ("POST", "/ApVendorMapping/{id:int}/Map"),
+    ("POST", "/CrDrAgent/Resolve"), ("POST", "/CrDrAgent/{id:int}/Map"),
     ("GET", "/AgentCompany/SearchByName"), ("GET", "/BillingCode/GetBillingCode"),
     ("GET", "/Customer/GetCustomers"), ("GET", "/api/FreightType"),
     ("GET", "/Invoice/GetInvoice/{reference}"), ("GET", "/Invoice/GetInvoiceByInvoiceId/{id}"),
@@ -138,7 +140,7 @@ var routes = new (string Method, string Path)[]
     ("GET", "/Crdr/GetCRDRByRefNumber"), ("GET", "/Crdr/GetAirImportShipment"), ("POST", "/Crdr/SaveCrdr"),
     ("GET", "/CrdrTemplate/GetTemplate"), ("GET", "/CrdrTemplate/GetByAgentName"),
     ("GET", "/CrdrTemplate/GetByAgentId"), ("POST", "/CrdrTemplate/Insert"),
-    ("POST", "/CrdrTemplate/Update"), ("DELETE", "/CrdrTemplate/Delete/{id}"),
+    ("POST", "/CrdrTemplate/Update"), ("DELETE", "/CrdrTemplate/Delete/{id}"), ("POST", "/CrdrTemplate/Delete/{id}"),
     ("GET", "/api/InvoiceTemplates"), ("GET", "/api/InvoiceTemplates/by-customer"),
     ("GET", "/api/InvoiceTemplates/{id}"), ("POST", "/api/InvoiceTemplates"),
     ("PUT", "/api/InvoiceTemplates/{id}"), ("DELETE", "/api/InvoiceTemplates/{id}")
@@ -150,7 +152,8 @@ foreach (var (method, path) in routes)
 foreach (var path in new[] { "/api/accounts-payable/invoices", "/api/accounts-payable/invoices/{id:int}",
     "/api/accounts-payable/invoices/{id:int}/lines", "/api/accounts-payable/invoices/{id:int}/edit",
     "/api/accounts-payable/vendors", "/api/accounts-payable/billing-codes",
-    "/api/air-import/shipment-by-reference", "/api/credit-debit-memos/memos", "/api/billing-users",
+    "/api/air-import/shipment-by-reference", "/api/ocean-import/resolve-shipment", "/api/credit-debit-memos/memos",
+    "/api/credit-debit-memos/memos/{id:int}/print-data", "/api/billing-users",
     "/api/accounts-receivable/invoices" })
     app.MapGet(path, (HttpContext context, IHttpClientFactory clients) => ProxyBilling(context, clients, apBackend))
         .RequireAuthorization();
@@ -175,6 +178,7 @@ async Task WriteAccountsPayable(HttpContext context, IHttpClientFactory clients)
 }
 
 CrdrExtraction.Map(app);
+BillingAssistant.Map(app);
 
 app.Run();
 

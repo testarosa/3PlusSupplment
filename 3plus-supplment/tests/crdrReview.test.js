@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getCrdrCreateBlocker, getCrdrCurrencyBlocker, getCrdrHouseBillNotice, getCrdrShipmentBlocker } from '../src/crdrReview.js'
+import { getCrdrAgentReference, getCrdrCreateBlocker, getCrdrCurrencyBlocker, getCrdrHouseBillNotice, getCrdrShipmentBlocker } from '../src/crdrReview.js'
 
 const imported = { kind: 'import', houseBill: 'RMS2610240' }
 const matched = { hasShipment: true, reference: 'AI7175758', bill: 'RMS2610240' }
+
+test('agent reference defaults to the current selected B/L until edited', () => {
+  assert.equal(getCrdrAgentReference(null, 'HOUSE-123'), 'HOUSE-123')
+  assert.equal(getCrdrAgentReference(null, 'MASTER-456'), 'MASTER-456')
+  assert.equal(getCrdrAgentReference('AGENT-789', 'MASTER-456'), 'AGENT-789')
+  assert.equal(getCrdrAgentReference('', 'MASTER-456'), '')
+})
 
 test('imported charges can be reviewed but not saved without a linked shipment', () => {
   assert.match(getCrdrShipmentBlocker(imported, { ...matched, hasShipment: false }), /Find a shipment/)

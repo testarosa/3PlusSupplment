@@ -1,57 +1,42 @@
+import { apShipmentQueries, searchApShipmentQueries } from './apShipmentSearch.js'
 import { useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { getCrdrByRefNumber } from './api/crdrs'
-import { apApiError, canSaveApEdits, createApInvoice, findApAirShipment, findApVendors } from './api/accountsPayable'
+import { apApiError, canSaveApEdits, createApInvoice } from './api/accountsPayable'
+import { findApShipmentOptions } from './api/apShipments'
 import ApInvoiceImport from './components/ApInvoiceImport'
 import ApBillingCodeAutocomplete from './components/ApBillingCodeAutocomplete'
 import ApVendorAutocomplete from './components/ApVendorAutocomplete'
 import { selectAuth } from './store/slices/authSlice'
 import { getApDraftKey, getApInvoiceTotals, readApDrafts, removeApDraft } from './apInvoiceDrafts'
-import { chooseApShipment } from './apShipmentSelection'
-import { chooseExtractedApVendor } from './apVendorSelection'
-import { updateApExtractedBillingCodes } from './apChargeCodes'
-import { getInvoiceTermDays, isBillingCalendarDate } from './billingDates'
-import './CreateInvoice.css'
+import { chooseApShipment, getApShipmentSource, matchApBatchBill } from './apShipmentSelection'
+import { updateApBatchInvoiceBillingCode, updateApExtractedBillingCodes } from './apChargeCodes'
+import { getApDueDate, updateApInvoiceDate, getInvoiceTermDays } from './billingDates'
+import { getApEdiChargeIssue, getApEdiInvoiceIssue } from './apEdiValidation'
+import { apBatchCurrency, apCurrencies as currencies, applyApExtractionData, createApInvoicePayload, emptyApInvoice, todayForApInput } from './apInvoiceFormData'
+import './CreateCrdr.css'
 import './CreateApInvoice.css'
 
-const currencies = ['USD', 'CAD', 'EUR', 'GBP', 'CNY', 'JPY', 'KRW']
-const shipmentTables = {
-  'house': 'T_OIHMAIN', 'master': 'T_OIMMAIN',
-  'air-house': 'T_AIHMAIN', 'air-master': 'T_AIMMAIN',
-}
-
-function getApShipmentSource(shipment) {
-  const [kind, id] = shipment?.id?.split(':') ?? []
-  const sourceId = Number(id)
-  if (!Object.hasOwn(shipmentTables, kind) || !Number.isSafeInteger(sourceId) || sourceId <= 0) return null
-  return { sourceTable: shipmentTables[kind], sourceId }
-}
-const emptyInvoice = {
-  vendor: '', payToCompanyId: null, invoiceNo: '', postDate: '', invoiceDate: '', dueDate: '',
-  currency: 'USD', received: false,
-}
+const workflowSteps = ['3Plus AI', 'Shipment Lookup', 'Prepare Charges', 'Create AP Invoice']
 
 const invoiceFields = [
   { name: 'invoiceNo', label: 'Vendor invoice number', required: true, maxLength: 25 },
   { name: 'postDate', label: 'Post date', type: 'date', required: true },
   { name: 'invoiceDate', label: 'Invoice date', type: 'date', required: true },
-  { name: 'dueDate', label: 'Due date', type: 'date' },
+  { name: 'dueDate', label: 'Due date', type: 'date', required: true },
 ]
 
-function newLine(id = 'first') {
-  return { id, billingCode: '', description: '', amount: '', glDate: todayForInput() }
-}
-
-function todayForInput() {
-  const now = new Date()
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-  return localDate.toISOString().slice(0, 10)
+function newLine(id = 'first', batch) {
+  return {
+    id, billingCode: batch?.defaultBillingCode ?? '', description: '', amount: '', glDate: todayForApInput(),
+    ...(batch && { inheritsBatchBillingCode: true }),
+  }
 }
 
 function withHeaderDefaults(invoice) {
-  const today = todayForInput()
-  return { ...invoice, postDate: invoice.postDate || today, invoiceDate: invoice.invoiceDate || today }
+  const today = todayForApInput()
+  const invoiceDate = invoice.invoiceDate || today
+  return { ...invoice, postDate: invoice.postDate || today, invoiceDate, dueDate: getApDueDate(invoiceDate, invoice.dueDate) }
 }
 
 function loadDraft(key, id) {
@@ -64,39 +49,6 @@ function loadDraft(key, id) {
   }
 }
 
-function getShipments(payload) {
-  const master = payload?.tOIMMainDto
-  const houses = Array.isArray(payload?.tOIHMainDtos) ? payload.tOIHMainDtos : []
-
-  function describe(house) {
-    const bl = String(house ? house.fHblno ?? '' : master?.fMblno ?? '').trim()
-    if (!bl) return null
-    return {
-      id: (house ? 'house:' : 'master:') + ((house ? house.fId : master?.fId) ?? '') + ':' + bl,
-      bl,
-      details: { masterBl: master?.fMblno, houseBl: house?.fHblno },
-    }
-  }
-
-  return [...houses.map(describe), describe(null)].filter(Boolean)
-}
-
-function getAirShipments(payload) {
-  const master = payload?.master
-  if (!master) return []
-  const houses = Array.isArray(payload.houses) ? payload.houses : []
-  function describe(house) {
-    const bl = String(house ? house.houseAirWaybillNumber ?? '' : master.masterAirWaybillNumber ?? '').trim()
-    if (!bl) return null
-    return {
-      id: (house ? 'air-house:' : 'air-master:') + ((house ? house.id : master.id) ?? '') + ':' + bl,
-      bl,
-      details: { masterBl: master.masterAirWaybillNumber, houseBl: house?.houseAirWaybillNumber },
-    }
-  }
-  return [...houses.map(describe), describe(null)].filter(Boolean)
-}
-
 export default function CreateApInvoice() {
   const { id } = useParams()
   const user = useSelector((state) => selectAuth(state).user)
@@ -104,46 +56,91 @@ export default function CreateApInvoice() {
   return <ApInvoiceForm key={JSON.stringify([draftKey, id])} draftKey={draftKey} draftId={id} />
 }
 
-function ApInvoiceForm({ draftKey, draftId }) {
+export function ApInvoiceForm({ draftKey, draftId, batch, initialReview }) {
   const navigate = useNavigate()
-  const [{ draft: initial, error: draftError }] = useState(() => loadDraft(draftKey, draftId))
-  const [reference, setReference] = useState(initial?.lookup?.reference ?? '')
-  const [lookup, setLookup] = useState(() => initial?.lookup
-    ? { ...initial.lookup, reference: initial.lookup.reference.trim().toUpperCase(), options: [initial.lookup.shipment] } : null)
-  const [invoice, setInvoice] = useState(initial?.invoice ?? emptyInvoice)
+  const [{ draft: initial, error: draftError }] = useState(() =>
+    initialReview ? { draft: initialReview } : batch ? { draft: batch.review } : loadDraft(draftKey, draftId))
+  const initialLookup = initial?.lookup ?? batch?.lookup
+  const [reference, setReference] = useState(initialLookup?.reference ?? initial?.reference ?? '')
+  const [lookup, setLookup] = useState(() => initialLookup
+    ? { ...initialLookup, reference: initialLookup.reference.trim().toUpperCase(),
+      options: initialLookup.options ?? [initialLookup.shipment].filter(Boolean) } : null)
+  const [invoice, setInvoice] = useState(() => ({
+    ...(initial?.invoice ?? emptyApInvoice),
+    dueDate: getApDueDate(initial?.invoice?.invoiceDate, initial?.invoice?.dueDate),
+    ...(batch && !batch.perDocumentVendor ? { vendor: batch.vendor.name, payToCompanyId: batch.vendor.id, currency: apBatchCurrency } : {}),
+    ...(batch?.perDocumentVendor ? { currency: apBatchCurrency } : {}),
+  }))
   const [lines, setLines] = useState(() => initial?.lines ?? [])
   const [loading, setLoading] = useState(false)
   const [extractionLoading, setExtractionLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [lookupError, setLookupError] = useState('')
   const [vendorNotice, setVendorNotice] = useState('')
-  const [chargeSource, setChargeSource] = useState(initial?.lookup?.shipment ? initial.chargeSource ?? 'Saved draft' : '')
+  const [chargeSource, setChargeSource] = useState(initial?.chargeSource ?? (initial?.lookup?.shipment ? 'Saved draft' : ''))
+  const [appliedExtractionId, setAppliedExtractionId] = useState(initial?.appliedExtractionId ?? null)
   const [feedback, setFeedback] = useState('')
+  const [activeStep, setActiveStep] = useState(batch?.reviewStep ?? (initial ? 4 : 1))
+  const workspaceRef = useRef(null)
+  const chargeFormRef = useRef(null)
   const searchVersion = useRef(0)
-  const vendorSearchVersion = useRef(0)
   const activeLookup = lookup?.reference === reference.trim().toUpperCase() ? lookup : null
   const shipment = activeLookup?.shipment
   const shipments = activeLookup?.options ?? []
   const isPrepared = Boolean(chargeSource)
-  const missingBillingCodes = chargeSource === 'Imported vendor invoice' && lines.some((line) => !line.billingCode.trim())
+  const missingBillingCodes = ['Imported vendor invoice', 'Imported delivery order'].includes(chargeSource) && lines.some((line) => !line.billingCode.trim())
   const { factor, total, displayTotal } = getApInvoiceTotals(invoice, lines)
   const terms = getInvoiceTermDays(invoice.invoiceDate, invoice.dueDate)
   const shipmentSource = getApShipmentSource(shipment)
+  const ediChargeIssue = getApEdiChargeIssue(lines)
+  const ediInvoiceIssue = getApEdiInvoiceIssue(invoice.invoiceNo)
   const complete = isPrepared && invoice.vendor.trim() && invoice.invoiceNo.trim() &&
-    invoice.invoiceDate && invoice.postDate && lines.length > 0 && lines.every((line) =>
+    invoice.invoiceDate && invoice.postDate && invoice.dueDate && lines.length > 0 && lines.every((line) =>
       line.billingCode.trim() && line.description.trim() && line.amount !== '' && Number.isFinite(Number(line.amount)))
-  const canCreate = canSaveApEdits && !loading && !extractionLoading && complete && shipmentSource && invoice.payToCompanyId > 0 &&
-    lines.every((line) => line.glDate) && total >= 0 && (terms ?? 0) >= 0
+  const canCreate = (batch || canSaveApEdits) && !loading && !extractionLoading && complete && shipmentSource && invoice.payToCompanyId > 0 &&
+    lines.every((line) => line.glDate) && total >= 0 && (terms ?? 0) >= 0 && !ediChargeIssue && !ediInvoiceIssue
+  const chargeCount = `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`
+  const reviewNote = !batch && !canSaveApEdits ? 'Creating a PLUS invoice requires the authenticated portal.'
+    : extractionLoading || loading ? 'Wait for extraction or shipment lookup to finish.'
+      : !shipmentSource ? 'Select a bill of lading in Shipment Lookup.'
+        : !invoice.payToCompanyId ? 'Select a PLUS vendor from the suggestions.'
+          : !invoice.invoiceNo.trim() || !invoice.invoiceDate || !invoice.postDate ? 'Enter the invoice number, invoice date, and post date.'
+            : !complete || !lines.every((line) => line.glDate) ? 'Complete the billing code, description, amount, and G/L date for every charge.'
+              : total < 0 ? 'The invoice total cannot be negative.'
+                : terms < 0 ? 'The due date cannot be before the invoice date.'
+                  : ediInvoiceIssue || ediChargeIssue || (batch ? 'Review the invoice now. The batch has a separate Save step.'
+                    : 'Create saves the invoice and charges to PLUS.')
+  const stepDetails = [
+    ['Imported vendor invoice', 'Imported delivery order'].includes(chargeSource) ? 'Imported' : 'Optional',
+    shipment?.bl ?? 'Select a B/L',
+    isPrepared ? chargeCount : 'Import or enter charges',
+    canCreate ? (batch ? 'Ready to review' : 'Ready to create') : 'Review and save',
+  ]
+
+  function goToStep(step, afterFocus) {
+    if (saving || step === activeStep) return
+    setActiveStep(step)
+    requestAnimationFrame(() => {
+      workspaceRef.current?.scrollIntoView({ block: 'start' })
+      document.getElementById(`ap-stage-title-${step}`)?.focus({ preventScroll: true })
+      afterFocus?.()
+    })
+  }
+
+  function cancel() {
+    if (batch) batch.onCancel()
+    else navigate('/ap-invoices')
+  }
 
   function findShipment(event) {
     event.preventDefault()
-    if (!loading && !saving) void lookupShipment(reference)
+    if (!loading && !extractionLoading && !saving) void lookupShipment(reference)
   }
 
   async function lookupShipment(value, extracted) {
-    const query = value.trim().toUpperCase()
+    let query = value.trim().toUpperCase()
     if (!query) {
-      setLookupError('Enter a shipment reference.')
+      setLookupError('Enter a PLUS reference, HBL, or MBL number.')
       return
     }
     const version = ++searchVersion.current
@@ -152,146 +149,131 @@ function ApInvoiceForm({ draftKey, draftId }) {
     setLookupError('')
     setFeedback('')
     try {
-      let options
-      if (/^AI-?\d/i.test(query)) {
-        options = getAirShipments(await findApAirShipment(query))
-      } else {
-        const response = await getCrdrByRefNumber(query)
-        options = getShipments(response?.data ?? response)
-      }
+      const result = await searchApShipmentQueries(extracted ? apShipmentQueries(extracted) : [query], findApShipmentOptions)
+      const options = result.options
+      query = result.reference
+      if (version === searchVersion.current) setReference(query)
       if (version !== searchVersion.current) return
       const previousId = activeLookup?.reference === query ? activeLookup.shipment?.id : null
-      const selected = chooseApShipment(options, extracted, previousId)
-      setLookup(options.length ? { reference: query, shipment: selected, options, automatic: Boolean(extracted) } : null)
+      const invoiceBills = batch && (extracted ?? batch.extraction)
+      const matched = invoiceBills && options.length
+        ? matchApBatchBill(options, invoiceBills, activeLookup?.manualSelection ? previousId : null) : null
+      const selected = matched ? matched.shipment
+        : chooseApShipment(options, extracted, previousId, { preferFirstHouse: Boolean(batch) })
+      setLookup(options.length ? {
+        reference: query, shipment: selected, options, automatic: Boolean(extracted || matched),
+        manualSelection: Boolean(previousId && selected?.id === previousId && activeLookup?.manualSelection),
+        firstHouseDefault: Boolean(batch && !matched && selected?.details.houseBl && selected.id !== previousId),
+      } : null)
       if (!options.length) setLookupError('Shipment not found for this reference. Check the reference number and search again.')
+      else if (matched?.issue) setLookupError(matched.issue)
     } catch (error) {
       if (version !== searchVersion.current) return
       setLookup(null)
       setLookupError(error.response?.status === 404
         ? 'Shipment not found for this reference. Check the reference number and search again.'
-        : 'Could not look up the shipment. Check the reference and try again.')
+        : error.response?.status === 409 ? 'More than one shipment matches. Search by PLUS reference.'
+        : error.message || 'Could not look up the shipment. Check the reference, HBL, or MBL and try again.')
     } finally {
       if (version === searchVersion.current) setLoading(false)
     }
   }
 
   function lookupExtractedShipment(extracted) {
-    const extractedReference = typeof extracted.referenceNumber === 'string' ? extracted.referenceNumber.trim() : ''
+    const extractedReference = apShipmentQueries(extracted)[0]
     if (extractedReference) {
       void lookupShipment(extractedReference, extracted)
       return
     }
     setLookup((previous) => previous?.automatic ? null : previous)
-    setLookupError('No shipment reference was found on the invoice. Enter a reference and search, or confirm a manually selected shipment.')
+    setLookupError('No reference, HBL, or MBL was found. Search below or confirm a manually selected shipment.')
   }
 
-  function handleExtraction(extracted, review) {
-    if (isPrepared) return false
-    if (review.blocker) {
+  function handleExtraction(extracted, review, vendor, vendorNeedsReview, defaultCode) {
+    batch?.onExtract?.(extracted)
+    if (isPrepared) return
+    if (review.blocker || vendorNeedsReview) {
       lookupExtractedShipment(extracted)
-      return false
-    }
-    applyExtraction(extracted, review.currency)
-    return true
-  }
-
-  async function lookupExtractedVendor(name) {
-    const version = ++vendorSearchVersion.current
-    if (!name) {
-      setVendorNotice('No vendor was found on the invoice. Search for a PLUS vendor.')
       return
     }
-    setVendorNotice('Looking up the extracted vendor in PLUS...')
-    try {
-      const matches = await findApVendors(name.replace(/[.,]+$/, '').trim() || name)
-      if (version !== vendorSearchVersion.current) return
-      const match = chooseExtractedApVendor(matches, name)
-      if (!match) {
-        setVendorNotice('No matching PLUS vendor code was found. Search by name or ID and select the vendor.')
-        return
-      }
-      setInvoice((previous) => ({ ...previous, vendor: match.name, payToCompanyId: match.id }))
-      setVendorNotice('')
-    } catch {
-      if (version === vendorSearchVersion.current) {
-        setVendorNotice('Could not look up the vendor code. Search by name or ID to try again.')
-      }
-    }
+    applyExtraction(extracted, review.currency, defaultCode ?? (batch ? null : ''), vendor)
+  }
+
+  function updateVendor(vendor, payToCompanyId) {
+    setInvoice((previous) => ({ ...previous, vendor, payToCompanyId }))
+    setVendorNotice('')
+    setFeedback('')
   }
 
   function updateInvoice(name, value) {
-    setInvoice((previous) => ({ ...previous, [name]: value }))
+    setInvoice((previous) => name === 'invoiceDate' ? updateApInvoiceDate(previous, value) : ({ ...previous, [name]: value }))
     setFeedback('')
   }
 
   function updateLine(id, name, value) {
     setLines((previous) => previous.map((line) => line.id === id
-      ? { ...line, [name]: value, hasDefaultBillingCode: name === 'billingCode' ? false : line.hasDefaultBillingCode }
+      ? { ...line, [name]: value, ...(name === 'billingCode' && {
+        hasDefaultBillingCode: false, inheritsBatchBillingCode: false, billingCodeEdited: true,
+      }) }
       : line))
     setFeedback('')
   }
 
-  function updateExtractionDefaultCode(extractionId, code) {
-    setLines((previous) => updateApExtractedBillingCodes(previous, extractionId, code))
+  function updateExtractionDefaultCode(extractionId, code, preserveEdited = false) {
+    setLines((previous) => {
+      const updated = batch && !batch.perDocumentVendor
+        ? updateApBatchInvoiceBillingCode(previous, extractionId, code, batch.defaultBillingCode)
+        : updateApExtractedBillingCodes(previous, extractionId, code)
+      return preserveEdited ? updated.map((line, index) => previous[index].billingCodeEdited ? previous[index] : line) : updated
+    })
     setFeedback('')
   }
 
   function enterManually() {
     if (saving || extractionLoading || isPrepared) return
     setInvoice((previous) => withHeaderDefaults(previous))
-    setLines([newLine()])
+    setLines([newLine('first', batch)])
     setChargeSource('Manual entry')
     setFeedback('')
   }
 
   function clearCharges() {
     setChargeSource('')
+    setAppliedExtractionId(null)
     setLines([])
     setFeedback('')
   }
 
-  function applyExtraction(draft, currency, defaultCode = '') {
+  function applyExtraction(draft, currency, defaultCode, vendor) {
     if (saving) return
-    const vendor = typeof draft.vendorName === 'string' ? draft.vendorName.trim() : ''
-    setInvoice({
-      ...emptyInvoice,
-      vendor,
-      invoiceNo: draft.invoiceNumber?.trim() || '',
-      postDate: todayForInput(),
-      invoiceDate: isBillingCalendarDate(draft.invoiceDate) ? draft.invoiceDate : '',
-      dueDate: isBillingCalendarDate(draft.dueDate) ? draft.dueDate : '',
-      currency: currency || emptyInvoice.currency,
-    })
-    setLines(draft.lines.map(({ billingCode, description, amount }) => ({
-      ...newLine(crypto.randomUUID()),
-      extractionId: draft.extractionId,
-      extractedBillingCode: billingCode ?? '',
-      hasDefaultBillingCode: Boolean(defaultCode),
-      billingCode: defaultCode || billingCode || '',
-      description,
-      amount: String(amount),
-    })))
-    setChargeSource('Imported vendor invoice')
+    const code = defaultCode ?? batch?.defaultBillingCode ?? ''
+    const prepared = applyApExtractionData(draft, (batch && !batch.perDocumentVendor ? batch.vendor : vendor), batch ? apBatchCurrency : currency,
+      code, Boolean(batch && defaultCode === null))
+    setInvoice(prepared.invoice)
+    setLines(prepared.lines)
+    setVendorNotice(vendor.notice || '')
+    setAppliedExtractionId(draft.extractionId)
+    setChargeSource(prepared.chargeSource)
     setFeedback('')
     lookupExtractedShipment(draft)
-    void lookupExtractedVendor(vendor)
   }
 
   async function saveInvoice(event) {
     event.preventDefault()
     if (!canCreate || saving) return
+    if (chargeFormRef.current?.querySelector(':invalid')) {
+      goToStep(3, () => chargeFormRef.current?.reportValidity())
+      return
+    }
+    const payload = createApInvoicePayload(invoice, lines, shipment)
+    if (batch) {
+      setFeedback(batch.onReview({ payload, review: { lookup: activeLookup, invoice, lines, chargeSource, appliedExtractionId }, displayTotal }) || '')
+      return
+    }
     setSaving(true)
     setFeedback('')
     try {
-      const id = await createApInvoice({
-        ...shipmentSource, payToCompanyId: invoice.payToCompanyId, invoiceNumber: invoice.invoiceNo.trim(),
-        invoiceDate: invoice.invoiceDate, postDate: invoice.postDate, dueDate: invoice.dueDate || null,
-        currency: invoice.currency, terms: terms ?? 0, isInvoiced: invoice.received,
-        lines: lines.map((line) => ({
-          billingCode: line.billingCode.trim(), description: line.description.trim(),
-          amount: Number(line.amount), postDate: line.glDate,
-        })),
-      })
+      const id = await createApInvoice(payload)
       try { removeApDraft(draftKey, draftId) } catch { /* The saved PLUS invoice is authoritative. */ }
       navigate('/ap-invoices', { replace: true, state: { apInvoiceCreated: id } })
     } catch (error) {
@@ -307,45 +289,82 @@ function ApInvoiceForm({ draftKey, draftId }) {
   }
 
   return (
-    <div className="create-invoice-page ap-invoice-page">
+    <div className="create-invoice-page ap-invoice-page ap-create-page" ref={workspaceRef}>
       <header className="panel ap-page-heading">
-        <h1>{draftId ? 'Finish AP Invoice Draft' : 'AP Invoice'}</h1>
+        <h1>{batch ? 'Review batch invoice' : draftId ? 'Finish AP Invoice Draft' : 'AP Invoice'}</h1>
+        <p>{batch ? `${batch.label}${batch.perDocumentVendor ? '' : ' / ' + batch.vendor.name}` : 'Prepare and review a vendor invoice, one step at a time.'}</p>
+        {batch?.reviewIssue && !(batch.reviewStep === 2 && shipmentSource) &&
+          <p className="inline-error" role="status">{batch.reviewIssue}</p>}
+        {!batch && !draftId && <Link className="btn outline ap-batch-link" to="/ap-invoices/batch">Create AP batch</Link>}
       </header>
 
-      <section className="panel" aria-labelledby="ap-ai-heading">
-        <header className="panel-heading"><div>
-          <h2 id="ap-ai-heading">1. 3Plus AI Process</h2>
-          <p>Upload a vendor invoice to extract its reference and charges, or skip to Shipment Lookup.</p>
-        </div></header>
-        <ApInvoiceImport disabled={saving} hasCharges={isPrepared} currencies={currencies} onExtract={handleExtraction}
-          onApply={applyExtraction} onDefaultCodeChange={updateExtractionDefaultCode} onBusyChange={setExtractionLoading} />
-      </section>
+      <nav className="crdr-workbench" aria-label="AP invoice creation steps">
+        <ol className="crdr-step-list">
+          {workflowSteps.map((label, index) => (
+            <li key={label}>
+              <button type="button" className="crdr-step-button" onClick={() => goToStep(index + 1)}
+                disabled={saving} aria-current={activeStep === index + 1 ? 'step' : undefined}
+                aria-controls={`ap-stage-${index + 1}`}>
+                <span className="crdr-step-number">{index + 1}</span>
+                <span className="crdr-step-label">
+                  <strong>{batch && index === 3 ? 'Review Invoice' : label}</strong><small title={stepDetails[index]}>{stepDetails[index]}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-      <section className="panel" aria-labelledby="ap-shipment-heading">
+      <div id="ap-stage-1" className="crdr-stage" hidden={activeStep !== 1}>
+      <section className="panel" aria-labelledby="ap-stage-title-1">
         <header className="panel-heading"><div>
-          <h2 id="ap-shipment-heading">2. Shipment Lookup</h2>
-          <p>We search the extracted reference automatically. You can also enter a reference and search below.</p>
+          <h2 id="ap-stage-title-1" tabIndex={-1}>1. 3Plus AI</h2>
+          <p>{batch?.extraction && !isPrepared ? 'Review and apply the extracted invoice details, or continue with manual entry.'
+            : 'Upload a vendor invoice or delivery order to extract shipment details and any printed charges, or skip to Shipment Lookup.'}</p>
+        </div></header>
+        <ApInvoiceImport disabled={saving || activeStep !== 1} hasCharges={isPrepared} currencies={currencies} onExtract={handleExtraction}
+          initialFile={batch?.file} initialDraft={batch?.extraction} batchMode={Boolean(batch)} batchVendor={batch?.perDocumentVendor ? undefined : batch?.vendor}
+          batchDefaultCode={batch?.defaultBillingCode}
+          appliedExtractionId={appliedExtractionId} appliedVendor={{ name: invoice.vendor, id: invoice.payToCompanyId, notice: vendorNotice }}
+          onAppliedVendorChange={updateVendor}
+          onApply={applyExtraction} onDefaultCodeChange={updateExtractionDefaultCode} onBusyChange={setExtractionLoading} />
+        <div className="crdr-stage-actions">
+          <button type="button" className="btn ghost" onClick={cancel} disabled={saving}>{batch ? 'Cancel review' : 'Cancel'}</button>
+          <button type="button" className="btn primary" onClick={() => goToStep(2)} disabled={saving}>
+            {extractionLoading || isPrepared ? 'Continue to shipment'
+              : batch?.extraction ? 'Continue without applying' : 'Skip to shipment'}
+          </button>
+        </div>
+      </section>
+      </div>
+
+      <div id="ap-stage-2" className="crdr-stage" hidden={activeStep !== 2}>
+      <section className="panel" aria-labelledby="ap-stage-title-2">
+        <header className="panel-heading"><div>
+          <h2 id="ap-stage-title-2" tabIndex={-1}>2. Shipment Lookup</h2>
+          <p>We search extracted references, HBL, and MBL numbers automatically. You can also search below.</p>
         </div></header>
         <form className="ap-lookup" onSubmit={findShipment} autoComplete="off">
           <div className="field">
-            <label htmlFor="ap-reference">Reference number</label>
+            <label htmlFor="ap-reference">PLUS reference, HBL, or MBL number</label>
             <div className="ref-input-row">
-              <input id="ap-reference" value={reference} disabled={loading || saving} required
+              <input id="ap-reference" value={reference} disabled={loading || extractionLoading || saving} required
                 onChange={(event) => {
                   setReference(event.target.value)
                   setLookupError('')
                   setFeedback('')
                 }} />
-              <button className="btn primary" type="submit" disabled={loading || saving}>
+              <button className="btn primary" type="submit" disabled={loading || extractionLoading || saving}>
                 {loading ? 'Searching...' : 'Find shipment'}
               </button>
             </div>
           </div>
           <label className="field">
             <span>Bill of lading</span>
-            <select value={shipment?.id ?? ''} disabled={!shipments.length || loading || saving} onChange={(event) => {
+            <select value={shipment?.id ?? ''} disabled={!shipments.length || loading || extractionLoading || saving} onChange={(event) => {
               const selected = shipments.find((option) => option.id === event.target.value)
-              setLookup({ ...activeLookup, shipment: selected ?? null, automatic: false })
+              setLookup({ ...activeLookup, shipment: selected ?? null, automatic: false, manualSelection: Boolean(selected), firstHouseDefault: false })
+              if (selected) setLookupError('')
               setFeedback('')
             }}>
               <option value="">{shipments.length ? 'Select a bill of lading' : 'Look up a reference first'}</option>
@@ -360,23 +379,33 @@ function ApInvoiceForm({ draftKey, draftId }) {
         {lookupError && <p className="inline-error" role="alert">{lookupError}</p>}
         {!loading && shipments.length > 0 && <p className="ap-step-note" role="status">
           {!shipment ? 'Shipment found. Select the bill of lading for this invoice.'
-            : activeLookup.automatic ? 'Shipment and bill of lading filled from the extracted reference.'
-              : 'Shipment and bill of lading selected.'}
+            : activeLookup.firstHouseDefault ? 'First House B/L selected. You can change it above.'
+              : activeLookup.automatic ? 'Shipment and bill of lading filled from the extracted reference.'
+                : 'Shipment and bill of lading selected.'}
         </p>}
+        <div className="crdr-stage-actions">
+          <button type="button" className="btn ghost" onClick={() => goToStep(1)} disabled={saving}>Back</button>
+          <button type="button" className="btn primary" onClick={() => goToStep(3)} disabled={saving}>Continue to charges</button>
+        </div>
       </section>
+      </div>
 
-      <form className="ap-invoice-form ap-review-form" onSubmit={saveInvoice}>
-          <fieldset className="panel line-panel" aria-labelledby="ap-review-items" disabled={saving}>
+      <div id="ap-stage-3" className="crdr-stage" hidden={activeStep !== 3}>
+      <form className="ap-invoice-form ap-review-form" ref={chargeFormRef} onSubmit={(event) => {
+        event.preventDefault()
+        if (!ediChargeIssue) goToStep(4)
+      }}>
+          <fieldset className="panel line-panel" aria-labelledby="ap-stage-title-3" disabled={saving}>
             <div className="panel-heading">
               <div>
-                <h2 id="ap-review-items">3. Manual Entry</h2>
+                <h2 id="ap-stage-title-3" tabIndex={-1}>3. Prepare Charges</h2>
                 <p>{isPrepared ? 'Review, correct, or add charges before creating the invoice.'
                   : 'Apply extracted charges or start with a blank line.'}</p>
               </div>
               {isPrepared && <div className="ap-step-actions">
-                <button className="btn outline" type="button" onClick={clearCharges}>Clear Charges</button>
+                <button className="btn outline" type="button" disabled={extractionLoading} onClick={clearCharges}>Clear Charges</button>
                 <button className="btn outline" type="button" onClick={() => {
-                  const line = newLine(crypto.randomUUID())
+                  const line = newLine(crypto.randomUUID(), batch)
                   setLines((previous) => [...previous, line])
                   setFeedback('')
                 }}>+ Add line</button>
@@ -387,6 +416,7 @@ function ApInvoiceForm({ draftKey, draftId }) {
             {missingBillingCodes && <p className="ap-step-note" role="status">
               Some charges have no billing code. Choose a code for each line before creating the invoice.
             </p>}
+            {ediChargeIssue && <p className="inline-error" role="status">{ediChargeIssue}</p>}
             <div className="line-table-wrapper" tabIndex={0} role="region" aria-label="Charge lines">
               <table className="line-table">
                 <thead><tr>
@@ -408,7 +438,7 @@ function ApInvoiceForm({ draftKey, draftId }) {
                       <td><input aria-label={'Amount, line ' + (index + 1)} value={line.amount} required
                         type="number" step={1 / factor}
                         onChange={(event) => updateLine(line.id, 'amount', event.target.value)} /></td>
-                      <td><input aria-label={'G/L date, line ' + (index + 1)} value={line.glDate} type="date"
+                      <td><input aria-label={'G/L date, line ' + (index + 1)} value={line.glDate} type="date" required
                         onChange={(event) => updateLine(line.id, 'glDate', event.target.value)} /></td>
                       <td><button className="btn ghost danger" type="button" disabled={lines.length === 1}
                         aria-label={'Remove line ' + (index + 1)} onClick={() => {
@@ -423,36 +453,64 @@ function ApInvoiceForm({ draftKey, draftId }) {
             <div className="line-footer">
               <div className="subtotal-card"><p>Total</p><strong>{displayTotal}</strong></div>
             </div>
-            </> : <div><button className="btn outline" type="button" disabled={extractionLoading}
-              onClick={enterManually}>Enter Manually</button></div>}
+            </> : <section className="ap-source-card">
+              <h3>Manual Entry</h3>
+              <p>Start with a blank line and enter each charge yourself.</p>
+              <button className="btn outline" type="button" disabled={extractionLoading} onClick={enterManually}>Enter Manually</button>
+            </section>}
+            <div className="crdr-stage-actions">
+              <button type="button" className="btn ghost" onClick={() => goToStep(2)}>Back</button>
+              <button type="submit" className="btn primary" disabled={!isPrepared || extractionLoading || Boolean(ediChargeIssue)}>Continue to review</button>
+            </div>
           </fieldset>
+      </form>
+      </div>
 
+      <div id="ap-stage-4" className="crdr-stage" hidden={activeStep !== 4}>
+      <section className="panel" aria-labelledby="ap-stage-title-4">
+        <header className="panel-heading">
+          <div>
+            <h2 id="ap-stage-title-4" tabIndex={-1}>{batch ? '4. Review Invoice' : '4. Create AP Invoice'}</h2>
+            <p>{isPrepared ? 'Confirm the shipment, vendor, and invoice details before saving.'
+              : 'Import a vendor invoice or enter charges manually to review the invoice.'}</p>
+          </div>
+          {isPrepared && <button className="btn outline" type="button" disabled={saving || extractionLoading}
+            onClick={clearCharges}>Clear Charges</button>}
+        </header>
+        {isPrepared ? <dl className="crdr-review-summary">
+          <div><dt>Shipment</dt><dd>{shipmentSource ? `${activeLookup.reference} / ${shipment.bl}` : 'Not selected'}</dd></div>
+          <div><dt>Charges</dt><dd>{chargeCount}</dd></div>
+          <div><dt>Total</dt><dd>{displayTotal}</dd></div>
+        </dl> : <div className="crdr-stage-actions">
+          <button className="btn ghost" type="button" onClick={cancel}>{batch ? 'Cancel review' : 'Cancel'}</button>
+          <button className="btn outline" type="button" onClick={() => goToStep(3)}>Back to charges</button>
+        </div>}
+      </section>
+
+      {activeStep === 4 && isPrepared && <form className="ap-invoice-form ap-review-form" onSubmit={saveInvoice}>
           <fieldset className="panel" aria-labelledby="ap-details-heading" disabled={saving}>
             <header className="panel-heading">
               <div>
-                <h2 id="ap-details-heading">4. Create AP Invoice</h2>
-                <p>{isPrepared ? 'Review the vendor, invoice number, dates, and currency.'
-                  : 'Apply extracted charges or enter them manually to continue.'}</p>
+                <h2 id="ap-details-heading">Header</h2>
+                <p>Review the vendor, invoice number, dates, and currency.</p>
               </div>
-              {isPrepared && <button className="btn outline" type="button" onClick={() => {
+              <button className="btn outline" type="button" onClick={() => {
                 setInvoice(withHeaderDefaults)
                 setFeedback('')
-              }}>Fill Header Defaults</button>}
+              }}>Fill Header Defaults</button>
             </header>
-            {isPrepared && <>
             <div className="header-grid">
-              <ApVendorAutocomplete value={invoice.vendor} onChange={(vendor, payToCompanyId) => {
-                vendorSearchVersion.current += 1
-                setInvoice((previous) => ({ ...previous, vendor, payToCompanyId }))
-                setVendorNotice('')
-                setFeedback('')
-              }} notice={vendorNotice} />
+              {batch && !batch.perDocumentVendor ? <label className="field"><span>Batch vendor</span><input readOnly value={batch.vendor.name} /></label>
+                : <ApVendorAutocomplete value={invoice.vendor} onChange={updateVendor} notice={vendorNotice} />}
               {invoiceFields.map(({ name, label, type = 'text', ...attributes }) => (
                 <label className="field" key={name}>
                   <span>{label}</span>
                   <input type={type} value={invoice[name]} {...attributes}
                     min={name === 'dueDate' ? invoice.invoiceDate || undefined : attributes.min}
+                    aria-describedby={name === 'invoiceNo' && ediInvoiceIssue ? 'ap-edi-invoice-issue' : undefined}
+                    aria-invalid={name === 'invoiceNo' && ediInvoiceIssue ? true : undefined}
                     onChange={(event) => updateInvoice(name, event.target.value)} />
+                  {name === 'invoiceNo' && ediInvoiceIssue && <small id="ap-edi-invoice-issue">{ediInvoiceIssue}</small>}
                 </label>
               ))}
               <label className="field">
@@ -461,9 +519,10 @@ function ApInvoiceForm({ draftKey, draftId }) {
               </label>
               <label className="field">
                 <span>Currency</span>
+                {batch ? <input value={apBatchCurrency} readOnly /> :
                 <select value={invoice.currency} onChange={(event) => updateInvoice('currency', event.target.value)}>
                   {currencies.map((currency) => <option key={currency}>{currency}</option>)}
-                </select>
+                </select>}
               </label>
               <label className="ap-received">
                 <input type="checkbox" checked={invoice.received}
@@ -471,20 +530,18 @@ function ApInvoiceForm({ draftKey, draftId }) {
                 Invoice received
               </label>
             </div>
-            <p className="ap-review-note">{!canSaveApEdits ? 'Creating a PLUS invoice requires the authenticated portal.'
-              : !shipmentSource ? 'Complete Shipment Lookup and select a bill of lading before creating the invoice.'
-                : !invoice.payToCompanyId ? 'Select a PLUS vendor from the suggestions to create the invoice.'
-                  : 'Create saves the invoice and charges to PLUS.'}</p>
-            </>}
+            <p className="ap-review-note" id="ap-review-note" role="status">{reviewNote}</p>
             <div className="action-row">
-              <button className="btn ghost" type="button" disabled={saving} onClick={() => navigate('/ap-invoices')}>Cancel</button>
-              {isPrepared && <button className="btn primary" type="submit" disabled={!canCreate || saving}>
-                {saving ? 'Saving to PLUS...' : 'Create AP Invoice'}
-              </button>}
+              <button className="btn ghost" type="button" disabled={saving} onClick={cancel}>{batch ? 'Cancel review' : 'Cancel'}</button>
+              <button className="btn outline" type="button" disabled={saving} onClick={() => goToStep(3)}>Back to charges</button>
+              <button className="btn primary" type="submit" disabled={!canCreate || saving} aria-describedby="ap-review-note">
+                {batch ? 'Mark ready for batch' : saving ? 'Saving to PLUS...' : 'Create AP Invoice'}
+              </button>
             </div>
             {feedback && <p className="inline-error" role="alert">{feedback}</p>}
           </fieldset>
-        </form>
+        </form>}
+      </div>
     </div>
   )
 }

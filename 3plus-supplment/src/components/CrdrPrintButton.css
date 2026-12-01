@@ -1,0 +1,45 @@
+.crdr-print-dialog {
+  box-sizing: border-box;
+  width: min(55rem, calc(100% - 1rem));
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  padding: 0;
+  border: 1px solid var(--portal-line, #d2d6c9);
+  border-radius: 10px;
+  background: var(--portal-surface, #fff);
+  color: var(--portal-ink, #202b24);
+}
+
+.crdr-print-dialog::backdrop {
+  background: #15221988;
+}
+
+.crdr-print-dialog header,
+.crdr-print-dialog header > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: .75rem;
+  row-gap: .35rem;
+}
+
+.crdr-print-dialog header {
+  justify-content: space-between;
+  padding: .65rem .85rem;
+  border-bottom: 1px solid var(--portal-line, #d2d6c9);
+}
+
+.crdr-print-dialog iframe {
+  display: block;
+  width: 100%;
+  height: min(75dvh, 58rem);
+  border: 0;
+  background: white;
+}
+
+.crdr-save-receipt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .6rem;
+}

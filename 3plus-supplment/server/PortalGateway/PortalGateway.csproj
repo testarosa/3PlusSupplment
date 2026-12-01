@@ -6,6 +6,8 @@
     <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../crdrReconciliationContract.json" LogicalName="CrdrReconciliationContract" />
+    <EmbeddedResource Include="../crdrSplitContract.json" LogicalName="CrdrSplitContract" />
     <EmbeddedResource Include="../crdrExtractionContract.json" LogicalName="CrdrExtractionContract" />
     <EmbeddedResource Include="../apInvoiceExtractionContract.json" LogicalName="ApInvoiceExtractionContract" />
   </ItemGroup>

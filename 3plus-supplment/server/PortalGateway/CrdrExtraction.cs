@@ -16,6 +16,7 @@ static class CrdrExtraction
 
     public static void Map(WebApplication app)
     {
+        MapDocument(app, "/crdr-ai/split", "CrdrSplitContract", "invoice_pages", ReadPageGroups);
         MapDocument(app, "/crdr-ai/extract", "CrdrExtractionContract", "credit_debit_note", ReadCrdr);
         MapDocument(app, "/ap-invoice-ai/extract", "ApInvoiceExtractionContract", "ap_invoice", ReadApInvoice);
     }
@@ -83,8 +84,17 @@ static class CrdrExtraction
                 if (string.IsNullOrWhiteSpace(output)) return Error(422, "3Plus AI did not return a complete extraction.");
 
                 var draft = readDraft(output);
+                if (draft is Draft note && note.PrintedNetAmount is decimal printed && note.Lines is not null &&
+                    decimal.Round(note.Lines.Sum(line => line!.Debit!.Value - line.Credit!.Value), 2) != decimal.Round(printed, 2))
+                {
+                    var original = note.Lines.Select(line => new CrdrReconciliation.Line(line!.Description!, line.Debit!.Value, line.Credit!.Value)).ToArray();
+                    var proposal = await CrdrReconciliation.Propose(clients.CreateClient("azure-extraction"), endpoint, key!, deployment!, document, note, original, printed, context.RequestAborted);
+                    draft = note with { Reconciliation = proposal };
+                }
                 return draft is null
-                    ? Error(422, "No reliable charge lines were found. Check the document or enter charges manually.")
+                    ? Error(422, schemaName == "credit_debit_note"
+                        ? "No reliable charges were found for one note. If the PDF contains several notes, split it and upload the separate files to CR/DR Batch."
+                        : "No reliable charge lines were found. Check the document or enter charges manually.")
                     : Results.Ok(draft);
             }
             catch (BadHttpRequestException error) when (error.StatusCode == 413)
@@ -106,33 +116,58 @@ static class CrdrExtraction
     private static Draft? ReadCrdr(string output)
     {
         var draft = JsonSerializer.Deserialize<Draft>(output, JsonSerializerOptions.Web);
-        return draft?.NoteType is ("credit" or "debit" or "mixed") && draft.Lines is { Length: > 0 } &&
+        if (draft is null) return null;
+        try
+        {
+            draft = draft with { Lines = draft.Lines?.Select(NormalizeCharge).ToArray(),
+                ProfitShare = NormalizeCharge(draft.ProfitShare) };
+        }
+        catch (OverflowException) { return null; }
+        return draft.NoteType is ("credit" or "debit" or "mixed") &&
+            (draft.ProfitShare is null || (draft.ProfitShare.Debit is >= 0 && draft.ProfitShare.Credit is >= 0)) && draft.Lines is { Length: > 0 } &&
             draft.Lines.All(line => line is not null && !string.IsNullOrWhiteSpace(line.Description) &&
                 line.Debit is >= 0 && line.Credit is >= 0 && (line.Debit != 0 || line.Credit != 0))
             ? draft : null;
     }
 
+    private static Charge? NormalizeCharge(Charge? line)
+    {
+        if (line?.Debit is not decimal debit || line.Credit is not decimal credit) return line;
+        return line with { Debit = Math.Max(debit, 0) + (credit < 0 ? -credit : 0),
+            Credit = Math.Max(credit, 0) + (debit < 0 ? -debit : 0) };
+    }
+
     private static ApDraft? ReadApInvoice(string output)
     {
         var draft = JsonSerializer.Deserialize<ApDraft>(output, JsonSerializerOptions.Web);
-        return draft?.IsInvoice == true && draft.InvoicePages is { Length: > 0 } &&
+        return draft is not null && ((draft.IsInvoice && draft.DocumentType is (null or "invoice")) || (draft.DocumentType == "delivery_order" && !draft.IsInvoice)) && draft.InvoicePages is { Length: > 0 } &&
             draft.InvoicePages.All(page => page > 0) &&
             (draft.PrintedAmount is null ? draft.PrintedAmountKind is null : draft.PrintedAmountKind is "invoice_total" or "balance") &&
-            draft.Lines is { Length: > 0 } &&
+            draft.Lines is not null && (draft.DocumentType == "delivery_order" || draft.Lines.Length > 0) &&
             draft.Lines.All(line => line?.Amount is not null && !string.IsNullOrWhiteSpace(line.Description))
             ? draft : null;
     }
+
+    private static PageGroups? ReadPageGroups(string output)
+    {
+        var draft = JsonSerializer.Deserialize<PageGroups>(output, JsonSerializerOptions.Web);
+        return draft?.Confident == true && draft.Documents is { Length: > 0 } &&
+            draft.Documents.All(document => document?.Pages is { Length: > 0 } && document.Pages.All(page => page > 0))
+            ? draft : null;
+    }
+    private sealed record PageGroups(bool Confident, PageGroup?[]? Documents);
+    private sealed record PageGroup(int[]? Pages);
 
     private static IResult Error(int statusCode, string message) => Results.Json(new { message }, statusCode: statusCode);
 
     private sealed record AzureResult(string? Status, AzureItem[]? Output);
     private sealed record AzureItem(string? Type, AzurePart[]? Content);
     private sealed record AzurePart(string? Type, string? Text);
-    private sealed record Draft(string? NoteType, string? NoteNumber, string? ReferenceNumber, string? HblNumber,
-        string? AgentName, string? Currency, string? InvoiceDate, string? DueDate, Charge?[]? Lines);
+    private sealed record Draft(string? NoteType, string? NoteNumber, string? ReferenceNumber, string? HblNumber, string? MblNumber,
+        string? AgentName, string? Currency, string? InvoiceDate, string? DueDate, decimal? PrintedNetAmount, Charge? ProfitShare, Charge?[]? Lines, CrdrReconciliation.Proposal? Reconciliation = null);
     private sealed record Charge(string? Description, decimal? Debit, decimal? Credit);
     private sealed record ApDraft(bool IsInvoice, int[]? InvoicePages, string? InvoiceNumber, string? VendorName,
         string? ReferenceNumber, string? MblNumber, string? HblNumber, string? Currency, string? InvoiceDate,
-        string? DueDate, decimal? PrintedAmount, string? PrintedAmountKind, ApCharge?[]? Lines);
+        string? DueDate, decimal? PrintedAmount, string? PrintedAmountKind, ApCharge?[]? Lines, string? DocumentType, string? DeliveryOrderNumber);
     private sealed record ApCharge(string? BillingCode, string? Description, decimal? Amount);
 }

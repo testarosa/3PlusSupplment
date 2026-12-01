@@ -1,3 +1,7 @@
+import CrdrTemplateHeading from './components/CrdrTemplateHeading'
+import { useNavigate } from 'react-router-dom'
+import './CrdrTemplateWorkspace.css'
+import './InvoiceTemplateWorkspace.css'
 import React, { useCallback, useState, useMemo, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useSelector } from 'react-redux'
@@ -9,6 +13,8 @@ import { getFreightTypes } from './api/freightTypes'
 import { saveInvoiceTemplate, updateInvoiceTemplate } from './api/invoiceTemplates'
 
 function CreateInvoiceTemplate({ onSave, template, onCancel }) {
+  const navigate = useNavigate()
+  const cancel = () => onCancel ? onCancel() : navigate('/templates')
   const [templateName, setTemplateName] = useState(template?.name ?? template?.Name ?? '')
   const [customerName, setCustomerName] = useState(template?.customerName ?? template?.customer ?? '')
   const [customerId, setCustomerId] = useState(template?.customerId ?? template?.billTo ?? null)
@@ -436,7 +442,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
     setSaving(true)
     setSaveError(null)
     try {
-      console.log('Submitting template', isEditing ? 'update' : 'create', tpl) 
+      console.log('Submitting template', isEditing ? 'update' : 'create', tpl)
       const res = isEditing
         ? await updateInvoiceTemplate(template.id, tpl)
         : await saveInvoiceTemplate(tpl)
@@ -505,13 +511,9 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
   }
 
   return (
-    <div className="template-builder-page">
-      <section className="panel builder-hero">
-        <div className="hero-copy">
-          <p className="eyebrow">Template studio</p>
-          <h2>{isEditing ? 'Tune your invoice template' : 'Create invoice templates in minutes'}</h2>
-        </div>
-      </section>
+    <div className="template-builder-page crdr-template-workspace invoice-template-workspace">
+      <button type="button" className="template-back" onClick={cancel}>← Back to templates</button>
+      <CrdrTemplateHeading title={isEditing ? 'Edit invoice template' : 'Create invoice template'} subtitle="Set the customer and default charge lines." />
 
 
       <form onSubmit={handleSubmit} className="template-builder" autoComplete="off">
@@ -519,14 +521,14 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
           <header className="panel-heading">
             <div>
               <p className="eyebrow">Template details</p>
-              <h3>Customer &amp; logistics</h3>
+              <h3>Template details</h3>
             </div>
           </header>
 
           <div className="form-grid">
             <div className="field span-2">
               <label htmlFor="templateName">Template name</label>
-              <p className="field-hint">Stored as the InvoiceHeaderTemplate Name.</p>
+
               <input
                 id="templateName"
                 name="templateName"
@@ -538,7 +540,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
 
             <div className="field span-2">
               <label htmlFor="customerName">Customer name</label>
-              <p className="field-hint">Begin typing to pull customers from the ERP directory.</p>
+
               <div className="ac-wrap customer-ac">
                 <div className="customer-input-row">
                   <input
@@ -597,7 +599,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
 
             <div className="field">
               <label htmlFor="netTerm">Net terms (days)</label>
-              <p className="field-hint">Used to generate due dates for invoices.</p>
+
               <input
                 id="netTerm"
                 type="number"
@@ -609,7 +611,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
 
             <div className="field">
               <label htmlFor="freightType">Freight type</label>
-              <p className="field-hint">Drives default freight billing rules.</p>
+
               <select
                 id="freightType"
                 className="field-select"
@@ -626,7 +628,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
 
             <div className="field default-field">
               <label htmlFor="isDefault">Default template</label>
-              <p className="field-hint">Stored as the InvoiceHeaderTemplate IsDefault bit.</p>
+
               <label className="checkbox-row">
                 <input
                   id="isDefault"
@@ -644,7 +646,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
           <header className="panel-heading">
             <div>
               <p className="eyebrow">Line items</p>
-              <h3>Build the charge stack</h3>
+              <h3>Charge lines</h3>
             </div>
             <button
               type="button"
@@ -663,7 +665,7 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
           <p className="panel-hint">Billing codes auto-complete; use Tab on the final quantity to spawn another line.</p>
 
           <div className="line-table-wrapper">
-            <table className="items-table">
+            <table className="items-table templates-table">
               <thead>
                 <tr>
                   <th>Billing code</th>
@@ -802,13 +804,9 @@ function CreateInvoiceTemplate({ onSave, template, onCancel }) {
           </div>
         </section>
 
-        <section className="panel action-panel">
+        <section className="panel action-panel action-row">
           <div className="action-grid">
-            {onCancel && (
-              <button type="button" className="btn ghost" onClick={() => onCancel?.()}>
-                Cancel
-              </button>
-            )}
+            <button type="button" className="btn ghost" onClick={cancel} disabled={saving}>Cancel</button>
             <button className="btn primary" type="submit" disabled={saving}>
               {saving ? 'Saving…' : isEditing ? 'Update template' : 'Save template'}
             </button>

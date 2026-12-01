@@ -1,8 +1,16 @@
+import CrdrTemplateProfitShareSettings from './components/CrdrTemplateProfitShareSettings'
+import {getCrdrTemplateProfitShareIssue} from './crdrTemplateProfitShare'
+import { isCrdrProfitShare } from './crdrProfitShareFlag.js'
+import BillingUserFilter from './components/BillingUserFilter'
+import { findBillingUsers } from './api/billingUsers'
+import CrdrTemplateHeading from './components/CrdrTemplateHeading'
+import CrdrTemplateTotals from './components/CrdrTemplateTotals'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { selectAuth } from './store/slices/authSlice'
 import './CreateCrdrTemplate.css'
+import './CrdrTemplateWorkspace.css'
 import { getFreightTypes } from './api/freightTypes'
 import { searchAgentCompaniesByName } from './api/agentCompanies'
 import { insertCrdrTemplate, updateCrdrTemplate } from './api/ListCrdrTemplate'
@@ -15,6 +23,8 @@ const DEFAULT_CRDR_TEMPLATE = {
   agentName: '',
   term: 0,
   isDefault: false,
+  profitShareMode: '',
+  profitShareValue: '',
   details: [
     {id: 'seed-0', description: '', debit: 0, credit: 0},
   ],
@@ -31,6 +41,9 @@ const createDetailRow = (overrides = {}) => ({
   description: overrides.description ?? '',
   debit: overrides.debit ?? 0,
   credit: overrides.credit ?? 0,
+  perContainer: overrides.perContainer === true,
+            perHbl: overrides.perHbl === true,
+  isProfitShare: isCrdrProfitShare(overrides),
 })
 
 function CreateCrdrTemplate({ template, onSave, onCancel }) {
@@ -40,6 +53,9 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
   const templateFromState = location?.state?.template
   const headerIdFromState = location?.state?.headerId
   const modeFromState = location?.state?.mode
+  const isCopy = modeFromState === 'copy'
+  const [copyOperatorMode, setCopyOperatorMode] = useState('current')
+  const [copyOperator, setCopyOperator] = useState('')
   const activeTemplate = template ?? templateFromState
 
   const seed = useMemo(() => {
@@ -100,7 +116,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
   }, [])
 
   const updateHeader = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => ({ ...prev, [field]: value, ...(value && field === 'perHbl' ? { perContainer: false } : value && field === 'perContainer' ? { perHbl: false } : {}) }))
   }
 
   const selectAgentCompany = (company) => {
@@ -144,7 +160,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
   const updateDetail = (index, field, value) => {
     setForm((prev) => {
       const next = Array.isArray(prev.details) ? [...prev.details] : []
-      next[index] = { ...(next[index] || {}), [field]: value }
+      next[index] = { ...(next[index] || {}), [field]: value, ...(value && field === 'perHbl' ? { perContainer: false } : value && field === 'perContainer' ? { perHbl: false } : {}) }
       return { ...prev, details: next }
     })
   }
@@ -184,11 +200,16 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       agentName: (form.agentName || '').trim(),
       term: toNumberOrZero(form.term),
       isDefault: Boolean(form.isDefault),
+      profitShareMode: form.profitShareMode || null,
+      profitShareValue: form.profitShareMode ? Number(form.profitShareValue) : null,
       details: (form.details || []).map((d) => ({
         detailId: d.detailId ?? d.id ?? null,
         description: (d.description || '').trim(),
         debit: toNumberOrZero(d.debit),
         credit: toNumberOrZero(d.credit),
+        perContainer: d.perContainer === true,
+            perHbl: d.perHbl === true,
+        isProfitShare: isCrdrProfitShare(d),
       })),
     }
 
@@ -198,9 +219,10 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
   const submit = async () => {
     setError(null)
 
-    const userNameForApi = currentUser?.userId ?? currentUser?.userName ?? ''
+    const currentOperator = String(currentUser?.userId ?? currentUser?.userName ?? '')
+    const userNameForApi = isCopy && copyOperatorMode === 'other' ? copyOperator.trim() : currentOperator
     if (!userNameForApi) {
-      setError('User name is required.')
+      setError('Select an operator for this template.')
       return
     }
     if (!normalizedPayload.freightType) {
@@ -208,17 +230,28 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       return
     }
 
+    const profitIssue = getCrdrTemplateProfitShareIssue({ ...form, details: form.details })
+    if (profitIssue) { setError(profitIssue); return }
     setSaving(true)
     try {
+      let operator = userNameForApi
+      if (isCopy && copyOperatorMode === 'other') {
+        const users = await findBillingUsers(userNameForApi)
+        const match = users.find((user) => String(user.id).toUpperCase() === userNameForApi.toUpperCase())
+        if (!match) throw new Error('Select a valid PLUS operator from the suggestions.')
+        operator = match.id
+      }
       const apiPayload = {
         headerId: normalizedPayload.headerId ?? undefined,
-        userName: userNameForApi,
+        userName: operator,
         name: normalizedPayload.name,
         freightType: normalizedPayload.freightType,
         agent: normalizedPayload.agent,
         agentName: normalizedPayload.agentName,
         term: normalizedPayload.term,
         isDefault: normalizedPayload.isDefault,
+        profitShareMode: normalizedPayload.profitShareMode,
+        profitShareValue: normalizedPayload.profitShareValue,
         details: normalizedPayload.details.map((d) => ({
           detailId: d.detailId ?? undefined,
           code: '',
@@ -228,7 +261,10 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
           ppcc: '',
           debit: d.debit,
           credit: d.credit,
-          pShare: '0',
+          perContainer: d.perContainer,
+            perHbl: d.perHbl === true,
+        isProfitShare: isCrdrProfitShare(d),
+          pShare: d.isProfitShare ? '1' : '0',
           pShareField: '0',
         })),
       }
@@ -245,7 +281,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       }
 
       if (typeof onSave === 'function') {
-        await onSave(normalizedPayload)
+        await onSave({ ...normalizedPayload, userName: operator })
       }
 
       if (typeof onCancel === 'function') {
@@ -266,20 +302,25 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
   }
 
   return (
-    <div className="template-builder-page crdr-template-builder">
-      <section className="panel builder-hero">
-        <div className="hero-copy">
-          <p className="eyebrow">CRDR TEMPLATE</p>
-          <h2>Create CRDR Template</h2>
-          <p>Define header metadata and detail lines, then save your template.</p>
-        </div>
-      </section>
+    <div className="template-builder-page crdr-template-builder crdr-template-workspace crdr-template-create">
+      <button type="button" className="template-back" onClick={cancel}>← Back to templates</button>
+      <CrdrTemplateHeading title="Create CR/DR template" subtitle="Set the agent and default charge lines." />
 
       <section className="panel crdr-header-panel">
-        <h3 style={{ marginTop: 0 }}>Header</h3>
+        <h3 style={{ marginTop: 0 }}>Template details</h3>
         {error && <div className="error-row">{error}</div>}
 
-        <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+        <div className="form-grid" >
+          {isCopy && <>
+            <label className="field">
+              <span>Save copy for</span>
+              <select value={copyOperatorMode} onChange={(event) => setCopyOperatorMode(event.target.value)} disabled={saving}>
+                <option value="current">Current user ({currentUser?.userId ?? currentUser?.userName ?? ''})</option>
+                <option value="other">Another operator</option>
+              </select>
+            </label>
+            {copyOperatorMode === 'other' && <BillingUserFilter label="Operator" value={copyOperator} onChange={setCopyOperator} />}
+          </>}
           <label className="field">
             <span>Template Name</span>
             <input
@@ -366,7 +407,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
           </label>
 
           <label className="field">
-            <span>Term</span>
+            <span>Payment terms (days)</span>
             <input
               type="number"
               value={form.term}
@@ -404,8 +445,8 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       <section className="panel crdr-details-panel">
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1rem' }}>
           <div>
-            <h3 style={{ marginTop: 0 }}>Details</h3>
-            <p style={{ margin: 0, opacity: 0.75 }}>Add one row per CRDR line item.</p>
+            <h3 style={{ marginTop: 0 }}>Charge lines</h3>
+            <p style={{ margin: 0, opacity: 0.75 }}>Choose Per container or Per HBL to multiply the debit and credit rates by the selected B/L’s quantity.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn outline" onClick={addLine}>
@@ -419,8 +460,9 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
             <thead>
               <tr>
                 <th>Description</th>
-                <th style={{ width: 300 }}>Debit</th>
-                <th style={{ width: 300 }}>Credit</th>
+                <th style={{ width: 160 }}>Debit</th>
+                <th style={{ width: 160 }}>Credit</th>
+                <th className="template-container-heading">Per container</th><th className="template-container-heading">Per HBL</th><th className="template-container-heading">Profit share</th>
                 <th style={{ width: 90}} />
               </tr>
             </thead>
@@ -429,6 +471,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
                 <tr key={row.id ?? `row-${idx}`}>
                   <td>
                     <input
+                      aria-label={`Line ${idx + 1} description`}
                       value={row.description ?? ''}
                       onChange={(e) => updateDetail(idx, 'description', e.target.value)}
                     />
@@ -436,6 +479,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
                   <td>
                     <input
                       type="number"
+                      step="0.01" aria-label={`Line ${idx + 1} debit`}
                       value={row.debit ?? 0}
                       onChange={(e) => updateDetail(idx, 'debit', e.target.value)}
                     />
@@ -443,6 +487,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
                   <td>
                     <input
                       type="number"
+                      step="0.01" aria-label={`Line ${idx + 1} credit`}
                       value={row.credit ?? 0}
                       onKeyDown={(e) => {
                         if (e.key === 'Tab' && !e.shiftKey) {
@@ -452,6 +497,12 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
                       onChange={(e) => updateDetail(idx, 'credit', e.target.value)}
                     />
                   </td>
+                  <td className="template-container-cell"><input type="checkbox" aria-label={`Line ${idx + 1} per container`}
+                    checked={row.perContainer === true} onChange={(e) => updateDetail(idx, 'perContainer', e.target.checked)} /></td>
+                  <td className="template-container-cell"><input type="checkbox" aria-label={`Line ${idx + 1} per HBL`}
+                    checked={row.perHbl === true} onChange={(e) => updateDetail(idx, 'perHbl', e.target.checked)} /></td>
+                  <td className="template-container-cell"><input type="checkbox" aria-label={`Line ${idx + 1} profit share`}
+                    checked={row.isProfitShare === true} onChange={(e) => updateDetail(idx, 'isProfitShare', e.target.checked)} /></td>
                   <td>
                     <button type="button" className="btn danger" onClick={() => removeLine(idx)}>
                       Remove
@@ -464,12 +515,14 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
         </div>
       </section>
 
-      <section className="panel" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '0.5rem' }}>
+<CrdrTemplateProfitShareSettings mode={form.profitShareMode} value={form.profitShareValue} onChange={updateHeader} disabled={saving} />
+      <CrdrTemplateTotals details={form.details} />
+      <section className="panel action-row" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '0.5rem' }}>
         <button type="button" className="btn ghost" onClick={cancel} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={submit} disabled={saving}>
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving…' : 'Save template'}
         </button>
       </section>
     </div>

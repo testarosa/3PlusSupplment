@@ -1,0 +1,27 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {populateCrdrTemplateCharges as populate,getCrdrTemplateProfitShareIssue as issue} from '../src/crdrTemplateProfitShare.js'
+import {copyCrdrTemplate} from '../src/crdrTemplateCopy.js'
+import {refreshCrdrProfitShareCalculations as refresh} from '../src/crdrProfitShareCalculator.js'
+const template={profitShareMode:'percent',profitShareValue:25,details:[{description:'Freight',debit:100,credit:300,isProfitShare:true,perHbl:true}]}
+test('populates saved percentage after HBL multiplication and refreshes when counts change',()=>{
+ const lines=populate(template,3,2)
+ assert.equal(lines.at(-1).debit,100)
+ assert.deepEqual(lines.at(-1).profitShareCalculation,{mode:'percent',value:25})
+ assert.equal(refresh(lines,3,3).at(-1).debit,150)
+ assert.equal(template.details.length,1)
+})
+test('saved signed fixed amounts populate the proper side and are retained in copies',()=>{
+ const fixed={...template,profitShareMode:'fixed',profitShareValue:-75}
+ assert.equal(populate(fixed,3,2).at(-1).credit,75)
+ assert.equal(copyCrdrTemplate(fixed).profitShareValue,-75)
+ assert.equal(copyCrdrTemplate(fixed).profitShareMode,'fixed')
+ assert.equal(populate({...fixed,profitShareValue:50},3,2).at(-1).debit,50)
+ assert.equal(populate({...template,profitShareMode:null},3,2).length,1)
+})
+test('requires checked lines and valid saved settings',()=>{
+ assert.ok(issue({...template,details:[]}))
+ assert.ok(issue({...template,profitShareValue:''}))
+ assert.ok(issue({...template,profitShareValue:101}))
+ assert.ok(issue({...template,profitShareMode:'fixed',profitShareValue:0}))
+})

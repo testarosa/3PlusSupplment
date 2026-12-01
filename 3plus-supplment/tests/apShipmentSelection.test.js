@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chooseApShipment } from '../src/apShipmentSelection.js'
+import { chooseApShipment, matchApBatchBill } from '../src/apShipmentSelection.js'
 
 const master = { id: 'master', details: { masterBl: '001-1234' } }
 const house = { id: 'house', details: { masterBl: '001-1234', houseBl: 'H-77' } }
@@ -26,4 +26,50 @@ test('automatically selects a sole result when the invoice has no bill number', 
 
 test('preserves a previous selection when searching the same reference again', () => {
   assert.equal(chooseApShipment(options, undefined, otherHouse.id), otherHouse)
+})
+
+test('defaults AP batches to the first house even when a master comes first or the invoice lists a different bill', () => {
+  const batch = { preferFirstHouse: true }
+  assert.equal(chooseApShipment([master, house, otherHouse], {}, null, batch), house)
+  assert.equal(chooseApShipment(options, { hblNumber: 'H-78' }, null, batch), house)
+})
+
+test('keeps an intentional batch selection or uses a sole master even if the printed bill differs', () => {
+  const batch = { preferFirstHouse: true }
+  assert.equal(chooseApShipment(options, {}, otherHouse.id, batch), otherHouse)
+  assert.equal(chooseApShipment([master], { hblNumber: 'H-78', mblNumber: 'other' }, null, batch), master)
+})
+
+test('requires a unique usable match and retains an explicit reviewer selection', () => {
+  const selected = { id: 'house:1:H-77', details: house.details }
+  const duplicate = { ...selected, id: 'house:2:H-77' }
+  const batchOptions = [selected, duplicate, { ...house, id: 'house::H-77' }]
+  assert.match(matchApBatchBill(batchOptions, { hblNumber: 'H-77' }).issue, /more than one/)
+  assert.deepEqual(matchApBatchBill(batchOptions, { hblNumber: 'H-99' }, selected.id), { shipment: selected, issue: '' })
+})
+
+test('matches house and master numbers with spaces removed and with or without a four-letter prefix', () => {
+  const prefixedHouse = { id: 'house:1:ABCD1234', details: { houseBl: 'AB CD 12 34' } }
+  const shortHouse = { id: 'house:2:1234', details: { houseBl: '12 34' } }
+  const doublePrefix = { id: 'house:3:WXYZABCD1234', details: { houseBl: 'WXYZABCD1234' } }
+  const prefixedMaster = { id: 'master:4:WXYZ5678', details: { masterBl: 'WXYZ5678' } }
+  assert.equal(matchApBatchBill([prefixedHouse], { hblNumber: ' 1\t2 34 ' }).shipment, prefixedHouse)
+  assert.equal(matchApBatchBill([shortHouse], { hblNumber: 'AB CD 1234' }).shipment, shortHouse)
+  assert.equal(matchApBatchBill([doublePrefix], { hblNumber: 'ABCD 1234' }).shipment, doublePrefix)
+  assert.equal(matchApBatchBill([prefixedMaster], { mblNumber: '56 78' }).shipment, prefixedMaster)
+  assert.equal(matchApBatchBill([prefixedMaster], { mblNumber: '9999 56 78' }).shipment, null)
+})
+
+test('prefers the complete number and does not guess among ambiguous prefix matches', () => {
+  const first = { id: 'house:1:ABCD1234', details: { houseBl: 'ABCD1234' } }
+  const second = { id: 'house:2:WXYZ1234', details: { houseBl: 'WXYZ1234' } }
+  assert.equal(matchApBatchBill([second, first], { hblNumber: 'ABC D 1234' }).shipment, first)
+  assert.match(matchApBatchBill([first, second], { hblNumber: '1234' }).issue, /more than one/)
+})
+
+
+test('explicit bill search selects its resolved record ahead of the first house default', () => {
+  const house = { id: 'house:1:H1', details: { houseBl: 'H1', masterBl: 'M1' } }
+  const master = { id: 'master:2:M1', searchMatch: true, details: { masterBl: 'M1' } }
+  assert.equal(chooseApShipment([house, master], null, null, { preferFirstHouse: true }), master)
 })

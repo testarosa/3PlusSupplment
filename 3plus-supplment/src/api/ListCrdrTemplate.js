@@ -1,3 +1,4 @@
+import { isCrdrProfitShare } from '../crdrProfitShareFlag.js'
 import axios from "axios";
 import { buildInvoiceApiUrl } from "./config";
 
@@ -22,6 +23,8 @@ const normalizeCrdrTemplateHeader = (header) => {
     agent: header.agent ?? header.Agent ?? null,
     agentName: header.agentName ?? header.AgentName ?? "",
     term: header.term ?? header.Term ?? 0,
+    profitShareMode: header.profitShareMode ?? header.ProfitShareMode ?? null,
+    profitShareValue: header.profitShareValue ?? header.ProfitShareValue ?? null,
     details: Array.isArray(header.details)
       ? header.details.map((det, idx) => ({
           detailId: det?.detailId ?? det?.DetailId ?? det?.id ?? det?.Id ?? idx + 1,
@@ -32,6 +35,9 @@ const normalizeCrdrTemplateHeader = (header) => {
           ppcc: det?.ppcc ?? det?.PPCC ?? null,
           debit: det?.debit ?? det?.Debit ?? 0,
           credit: det?.credit ?? det?.Credit ?? 0,
+          perContainer: (det?.perContainer ?? det?.PerContainer) === true,
+          perHbl: (det?.perHbl ?? det?.PerHbl) === true,
+          isProfitShare: isCrdrProfitShare(det),
           pShare: det?.pShare ?? det?.PShare ?? "0",
           pShareField: det?.pShareField ?? det?.PShareField ?? "0",
         }))
@@ -62,6 +68,8 @@ export async function getCrdrTemplate({ name, agentName, userName }) {
 
     return list.map(normalizeCrdrTemplateHeader).filter(Boolean);
   } catch (err) {
+    const payload = parseMaybeJson(err?.response?.data);
+    if (err?.response?.status === 404 && payload?.message === "No templates found.") return [];
     console.warn("[getCrdrTemplate] error", err?.message || err);
     throw err;
   }
@@ -159,7 +167,7 @@ export async function updateCrdrTemplate(payload) {
   }
 }
 
-// DELETE /CrdrTemplate/Delete/{id}
+// POST avoids IIS rejecting the DELETE verb.
 export async function deleteCrdrTemplate(headerId) {
   if (headerId === undefined || headerId === null || String(headerId).trim() === "") {
     throw new Error("headerId is required");
@@ -170,8 +178,8 @@ export async function deleteCrdrTemplate(headerId) {
   );
 
   try {
-    const resp = await axios.delete(endpoint, {
-      headers: { accept: "text/plain, application/json" },
+    const resp = await axios.post(endpoint, {}, {
+      headers: { accept: "text/plain, application/json", "Content-Type": "application/json" },
       responseType: "text",
     });
 

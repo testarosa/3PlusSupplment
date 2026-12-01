@@ -3,6 +3,16 @@
   margin: 0;
 }
 
+.portal .workspace-content .ap-list-page .billing-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 8px;
+}
+
 .portal .workspace-content .ap-list-switch .btn[aria-pressed="true"] {
   background: var(--portal-ink);
   color: var(--portal-paper);

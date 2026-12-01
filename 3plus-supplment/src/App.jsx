@@ -1,3 +1,4 @@
+import BillingAssistantChat from './components/BillingAssistantChat'
 import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -97,6 +98,7 @@ function App() {
           <Dashboard embedLayout />
         </main>
       </div>
+      <BillingAssistantChat key={String(user?.userId ?? user?.userName ?? '')} />
     </div>
   )
 }

@@ -4,6 +4,25 @@
   gap: 1.5rem;
 }
 
+.crdr-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.crdr-list-page .crdr-reprint-button {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 2.25rem;
+  padding-inline: .55rem;
+}
+
+.crdr-reprint-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 .crdr-list-page .panel {
   background: #fff;
   border-radius: 14px;
@@ -83,3 +102,5 @@
   background: #fee2e2;
   color: #991b1b;
 }
+
+.portal .workspace-content .crdr-list-page .billing-icon-action{display:inline-flex;align-items:center;justify-content:center;width:36px;min-width:36px;height:36px;padding:8px}

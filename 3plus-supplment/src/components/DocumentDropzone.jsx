@@ -1,17 +1,16 @@
+import ActionIcon from './CrdrTemplateActionIcon'
 import { useId, useRef, useState } from 'react'
 import { PortalIcon } from './PortalNav'
+import { invoiceAccept, invoiceFileLimit, invoiceTypeFromName, invoiceTypes, isZipFile, zipAccept, zipFileLimit } from '../billingDocumentFiles'
 import './DocumentDropzone.css'
 
-const fileTypes = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
-const acceptedTypes = [...new Set(Object.values(fileTypes))]
-const accept = [...acceptedTypes, '.pdf', '.png', '.jpg', '.jpeg'].join(',')
-const maxBytes = 10 * 1024 * 1024
+const acceptedTypes = new Set(Object.values(invoiceTypes))
 
 function includesFiles(event) {
   return Array.from(event.dataTransfer.types).includes('Files')
 }
 
-export default function DocumentDropzone({ label, file, onChange, disabled, disabledHint }) {
+export default function DocumentDropzone({ label, file, onChange, onFiles, allowZip = false, disabled, disabledHint, iconOnly = false }) {
   const input = useRef(null)
   const dragDepth = useRef(0)
   const hintId = useId()
@@ -19,18 +18,25 @@ export default function DocumentDropzone({ label, file, onChange, disabled, disa
 
   function selectFiles(files) {
     if (disabled || !files?.length) return
-    if (files.length !== 1) {
+    if (!onFiles && files.length !== 1) {
       onChange(null, 'Choose one file at a time.')
       return
     }
-    const selected = files[0]
-    const extension = selected.name.match(/\.([a-z]+)$/i)?.[1].toLowerCase()
-    const type = selected.type || fileTypes[extension]
-    if (!acceptedTypes.includes(type) || !selected.size || selected.size > maxBytes) {
-      onChange(null, 'Choose a nonempty PDF, PNG, or JPEG file of 10 MB or less.')
-      return
+    const valid = []
+    const invalid = []
+    for (const selected of files) {
+      if (allowZip && isZipFile(selected)) {
+        if (!selected.size || selected.size > zipFileLimit) invalid.push(selected.name)
+        else valid.push(selected)
+        continue
+      }
+      const type = selected.type || invoiceTypeFromName(selected.name)
+      if (!acceptedTypes.has(type) || !selected.size || selected.size > invoiceFileLimit) invalid.push(selected.name)
+      else valid.push(selected.type ? selected : new File([selected], selected.name, { type, lastModified: selected.lastModified }))
     }
-    onChange(selected.type ? selected : new File([selected], selected.name, { type, lastModified: selected.lastModified }))
+    if (onFiles) onFiles(valid, invalid)
+    else if (invalid.length) onChange(null, 'Choose a nonempty PDF, PNG, or JPEG file of 10 MB or less.')
+    else onChange(valid[0])
   }
 
   function endDrag() {
@@ -66,16 +72,19 @@ export default function DocumentDropzone({ label, file, onChange, disabled, disa
       }}>
       <span className="document-dropzone-icon" aria-hidden="true"><PortalIcon name="upload" /></span>
       <div className="document-dropzone-copy">
-        <strong>{dragging && !disabled ? 'Drop to select' : 'Drag and drop a file here'}</strong>
+        <strong>{dragging && !disabled ? 'Drop to select' : onFiles ? 'Drag and drop invoices here' : 'Drag and drop a file here'}</strong>
         <p id={hintId}>{disabledHint || 'PDF, PNG, or JPEG up to 10 MB'}</p>
       </div>
-      <input ref={input} type="file" accept={accept} aria-label={label} hidden disabled={disabled} onChange={(event) => {
+      <input ref={input} type="file" accept={allowZip ? invoiceAccept + ',' + zipAccept : invoiceAccept}
+        multiple={Boolean(onFiles)} aria-label={label} hidden disabled={disabled} onChange={(event) => {
         selectFiles(event.target.files)
         event.target.value = ''
       }} />
-      <button className="btn outline document-dropzone-choose" type="button" disabled={disabled}
+      <button className={`btn outline document-dropzone-choose ${iconOnly ? 'batch-icon-action' : ''}`}
+        title={file ? 'Replace file' : onFiles ? 'Choose invoices' : 'Choose file'}
+        aria-label={file ? 'Replace file' : onFiles ? 'Choose invoices' : 'Choose file'} type="button" disabled={disabled}
         aria-describedby={hintId} onClick={() => input.current?.click()}>
-        {file ? 'Replace file' : 'Choose file'}
+        {iconOnly ? <ActionIcon name="upload" /> : file ? 'Replace file' : onFiles ? 'Choose invoices' : 'Choose file'}
       </button>
       {file && (
         <div className="document-dropzone-file">

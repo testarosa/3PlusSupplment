@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { BillingListHeader, BillingPager } from './components/BillingListControls'
 import BillingUserFilter from './components/BillingUserFilter'
+import ActionIcon from './components/CrdrTemplateActionIcon'
 import { formatBillingDate } from './billingDates'
 import './ListInvoice.css'
 import { deleteInvoice, searchInvoices, supportsInvoiceUserSearch } from './api/invoices'
@@ -107,8 +108,8 @@ function InvoiceList({ userId }) {
 	return (
 		<div className="invoice-list-page billing-list-page">
 			<BillingListHeader title="Invoices" description="Search customer invoices."
-				createPath="/invoices/create" createLabel="Create Invoice">
-				<button className="btn outline" type="button" disabled={loading} onClick={() => { setDeleteError(''); setRequest({ ...request }) }}>Refresh</button>
+				createPath="/invoices/create" createLabel="Create Invoice" createIcon={<ActionIcon name="add" />}>
+				<button className="btn outline billing-icon-action" type="button" title="Refresh" aria-label="Refresh invoices" disabled={loading} onClick={() => { setDeleteError(''); setRequest({ ...request }) }}><ActionIcon name="refresh" /></button>
 			</BillingListHeader>
 
 			<section className="panel filters-panel" aria-label="Search filters">
@@ -160,8 +161,8 @@ function InvoiceList({ userId }) {
 							onChange={handleInputChange}
 						/>
 					</label>
-					<button type="submit" className="btn outline" disabled={loading}>
-						{loading ? 'Searching...' : 'Search'}
+					<button type="submit" className="btn outline billing-icon-action" disabled={loading} title="Search" aria-label={loading ? 'Searching invoices' : 'Search invoices'}>
+						<ActionIcon name="search" />
 					</button>
 				</form>
 
@@ -228,19 +229,21 @@ function InvoiceList({ userId }) {
 											<div className="invoice-actions">
 												<button
 													type="button"
-													className="btn outline action-btn"
+													className="btn outline action-btn billing-icon-action"
+													title="Edit invoice" aria-label="Edit invoice"
 													onClick={() => handleEditInvoice(invoice)}
 													disabled={!invoice?.invoiceId && !invoice?.id}
 												>
-													Edit
+													<ActionIcon name="edit" />
 												</button>
 												<button
 													type="button"
-													className="btn danger action-btn"
+													className="btn danger action-btn billing-icon-action"
+													title="Delete invoice" aria-label="Delete invoice"
 													onClick={() => handleDeleteInvoice(invoice)}
 													disabled={loading || deletingId !== null || (!invoice?.invoiceId && !invoice?.id)}
 												>
-													Delete
+													<ActionIcon name="delete" />
 												</button>
 											</div>
 										</td>

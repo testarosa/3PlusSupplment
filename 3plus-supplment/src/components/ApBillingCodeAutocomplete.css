@@ -1,0 +1,12 @@
+.billing-user-popup.ap-code-popup {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  max-width: none;
+  overflow: auto;
+  color: var(--portal-ink, #19372d);
+  background: var(--portal-surface, #fff);
+  font: 14px/1.4 var(--portal-font, 'Segoe UI', Arial, sans-serif);
+}
+.ap-code-popup ul { max-height: none; overflow: visible; }
+.ap-code-popup small { margin-top: 2px; color: #65716a; font-size: 12px; }

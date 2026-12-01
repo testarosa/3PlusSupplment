@@ -75,7 +75,7 @@
 .portal-account button:hover { color: white; text-decoration: underline; }
 
 .portal-workspace { min-width: 0; }
-.portal-topbar { display: flex; align-items: center; min-height: 64px; border-bottom: 1px solid var(--portal-line); padding: .6rem clamp(1rem, 3.5vw, 3.25rem); background: var(--portal-surface); }
+.portal-topbar { position: sticky; top: 0; z-index: 1100; display: flex; align-items: center; gap: 1rem; min-height: 64px; border-bottom: 1px solid var(--portal-line); padding: .6rem clamp(1rem, 3.5vw, 3.25rem); background: var(--portal-surface); }
 .portal-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: .32rem .6rem; color: var(--portal-muted); font-size: .875rem; }
 .portal-breadcrumb strong { color: var(--portal-ink); font-weight: 700; }
 .portal-menu-toggle { display: none; }

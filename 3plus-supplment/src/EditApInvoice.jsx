@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apApiError, canSaveApEdits, formatApAmount, getApInvoiceEdit, updateApInvoice } from './api/accountsPayable'
 import ApVendorAutocomplete from './components/ApVendorAutocomplete'
 import ApBillingCodeAutocomplete from './components/ApBillingCodeAutocomplete'
-import { getInvoiceTermDays } from './billingDates'
+import { getApDueDate, updateApInvoiceDate, getInvoiceTermDays } from './billingDates'
 import './CreateInvoice.css'
 import './CreateApInvoice.css'
 
@@ -37,25 +37,25 @@ function InvoiceEditor({ id }) {
   return (
     <div className="create-invoice-page ap-invoice-page">
       <header className="panel ap-page-heading">
-        <h1>Edit AP Invoice</h1>
+        <h1>{snapshot?.lockedReason ? 'Review AP Invoice' : 'Edit AP Invoice'}</h1>
         <Link to={listPath}>Back to AP invoices</Link>
       </header>
       {!result && <p role="status">Loading invoice...</p>}
-      {(result?.error || snapshot?.lockedReason) && (
-        <p className="inline-error" role="alert">{result?.error || snapshot.lockedReason}</p>
-      )}
-      {snapshot && !snapshot.lockedReason && <EditForm snapshot={snapshot} />}
+      {result?.error && <p className="inline-error" role="alert">{result.error}</p>}
+      {snapshot?.lockedReason && <p className="ap-step-note" role="status"><strong>Read-only review.</strong> {snapshot.lockedReason} Changes cannot be saved.</p>}
+      {snapshot && <EditForm snapshot={snapshot} />}
     </div>
   )
 }
 
 function EditForm({ snapshot }) {
   const { invoice, revision } = snapshot
+  const readOnly = Boolean(snapshot.lockedReason)
   const navigate = useNavigate()
   const [header, setHeader] = useState({
     invoiceNumber: invoice.invoiceNumber ?? '', description: invoice.description ?? '',
     invoiceDate: dateInput(invoice.invoiceDate), postDate: dateInput(invoice.postDate),
-    dueDate: dateInput(invoice.dueDate), isInvoiced: invoice.isInvoiced,
+    dueDate: getApDueDate(dateInput(invoice.invoiceDate), dateInput(invoice.dueDate)), isInvoiced: invoice.isInvoiced,
   })
   const [lines, setLines] = useState(() => snapshot.lines.map((line) => ({
     id: line.id, billingCode: line.billingCode ?? '', description: line.description ?? '',
@@ -79,7 +79,7 @@ function EditForm({ snapshot }) {
 
   async function save(event) {
     event.preventDefault()
-    if (saving || stale || !canSaveApEdits || vendorUnselected) return
+    if (readOnly || saving || stale || !canSaveApEdits || vendorUnselected) return
     setError('')
     setSaving(true)
     try {
@@ -100,18 +100,18 @@ function EditForm({ snapshot }) {
 
   return (
     <form className="ap-invoice-form" onSubmit={save}>
-      <fieldset className="panel" disabled={saving} aria-label="Invoice details">
+      <fieldset className="panel" disabled={saving || readOnly} aria-label="Invoice details">
         <header className="panel-heading"><h2>Invoice details</h2></header>
         <div className="header-grid">
           <ApVendorAutocomplete value={vendor.name} onChange={(name, id) => setVendor({ name, id })}
-            requireSelection invalid={vendorUnselected} disabled={saving} />
+            requireSelection invalid={vendorUnselected} disabled={saving || readOnly} />
           <label className="field"><span>Currency</span><input readOnly value={invoice.currency || ''} /></label>
           {headerFields.map(([name, label, type, limit]) => (
             <label className="field" key={name}>
               <span>{label}</span>
-              <input type={type} maxLength={limit} value={header[name]} required={name === 'invoiceNumber'}
+              <input type={type} maxLength={limit} value={header[name]} required={['invoiceNumber', 'invoiceDate', 'dueDate'].includes(name)}
                 min={name === 'dueDate' ? header.invoiceDate || undefined : undefined}
-                onChange={(event) => setHeader({ ...header, [name]: event.target.value })} />
+                onChange={(event) => setHeader((previous) => name === 'invoiceDate' ? updateApInvoiceDate(previous, event.target.value) : { ...previous, [name]: event.target.value })} />
             </label>
           ))}
           <label className="field"><span>Terms (days)</span><input type="number" readOnly value={terms ?? ''} /></label>
@@ -122,10 +122,10 @@ function EditForm({ snapshot }) {
           </label>
         </div>
       </fieldset>
-      <fieldset className="panel line-panel" disabled={saving} aria-label="Invoice charges">
+      <fieldset className="panel line-panel" disabled={saving || readOnly} aria-label="Invoice charges">
         <header className="panel-heading"><h2>Charges</h2></header>
         {lines.length ? (
-          <div className="line-table-wrapper" role="region" aria-label="Editable charge lines" tabIndex={0}>
+          <div className="line-table-wrapper" role="region" aria-label={readOnly ? 'Invoice charge lines' : 'Editable charge lines'} tabIndex={0}>
             <table className="line-table">
               <thead><tr>
                 <th scope="col">Billing code</th><th scope="col">Description</th>
@@ -137,7 +137,7 @@ function EditForm({ snapshot }) {
                 return (
                   <tr key={line.id}>
                     <td><ApBillingCodeAutocomplete label={'Billing code, line ' + number} value={line.billingCode}
-                      disabled={saving} onChange={(value) => updateLine(line.id, 'billingCode', value)}
+                      disabled={saving || readOnly} onChange={(value) => updateLine(line.id, 'billingCode', value)}
                       onSelect={({ code, description }) => {
                         updateLine(line.id, 'billingCode', code)
                         if (!line.description.trim()) updateLine(line.id, 'description', description)
@@ -145,7 +145,7 @@ function EditForm({ snapshot }) {
                     <td><input aria-label={'Description, line ' + number} value={line.description} maxLength={100}
                       onChange={(event) => updateLine(line.id, 'description', event.target.value)} /></td>
                     <td><input aria-label={'Amount, line ' + number} value={line.amount} type="number" step="any" required
-                      readOnly={fixedAmount} title={fixedAmount ? 'This charge has a linked expense amount.' : undefined}
+                      readOnly={readOnly || fixedAmount} title={fixedAmount ? 'This charge has a linked expense amount.' : undefined}
                       onChange={(event) => updateLine(line.id, 'amount', event.target.value)} /></td>
                     <td><input aria-label={'G/L date, line ' + number} value={line.postDate} type="date"
                       onChange={(event) => updateLine(line.id, 'postDate', event.target.value)} /></td>
@@ -160,11 +160,11 @@ function EditForm({ snapshot }) {
         </div>
       </fieldset>
       <div className="panel ap-draft-actions">
-        {!canSaveApEdits && <p>Saving live changes requires the authenticated billing portal.</p>}
-        <Link className="btn ghost" to={listPath}>Cancel</Link>
-        <button className="btn primary" type="submit" disabled={saving || stale || !canSaveApEdits || vendorUnselected}>
+        {!readOnly && !canSaveApEdits && <p>Saving live changes requires the authenticated billing portal.</p>}
+        <Link className="btn ghost" to={listPath}>{readOnly ? 'Back to AP invoices' : 'Cancel'}</Link>
+        {!readOnly && <button className="btn primary" type="submit" disabled={saving || stale || !canSaveApEdits || vendorUnselected}>
           {saving ? 'Saving...' : 'Save changes'}
-        </button>
+        </button>}
         {error && <p className="inline-error" role="alert">{error}</p>}
       </div>
     </form>

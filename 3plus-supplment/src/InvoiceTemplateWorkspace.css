@@ -1,0 +1,33 @@
+/* Invoice fields retain their existing behavior within the shared template layout. */
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .crdr-template-heading h2 { font-size: 24px; font-weight: 700; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .template-builder { display: flex; flex-direction: column; gap: 10px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .field > label { font-size: 12px; font-weight: 600; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .field-hint { font-size: 11px; margin: 0; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .span-2 { grid-column: span 2; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .checkbox-row { display: flex; align-items: center; gap: 8px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .checkbox-row input { width: 18px; min-height: 18px; height: 18px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .search-form { grid-template-columns: 1fr minmax(140px, .6fr) 1fr auto; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .action-btns { display: flex; justify-content: flex-end; gap: 8px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .line-table-wrapper { overflow: auto; border: 1px solid #dce1d8; border-radius: 8px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .templates-table input { width: 100%; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .items-table th:first-child { width: 150px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .items-table th:nth-child(2) { width: 40%; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .items-table th:nth-child(3) { width: 120px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .items-table th:nth-child(4) { width: 85px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .line-footer { display: flex; justify-content: flex-end; padding: 12px 0 0; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .subtotal-card { background: transparent; border: 0; box-shadow: none; padding: 0; text-align: right; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .subtotal-card strong { font-size: 17px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .action-panel { display: flex; flex-direction: column; align-items: flex-end; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .action-grid { display: flex; gap: 8px; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .term-chip,
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .freight-pill { background: transparent; border: 0; padding: 0; font-size: 13px; color: inherit; }
+@media(max-width: 720px) {
+ :is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .form-grid { grid-template-columns: 1fr; }
+ :is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .span-2 { grid-column: auto; }
+ :is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace.invoice-template-workspace .search-form { grid-template-columns: 1fr; }
+}
+
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace .checkbox-row { min-height: 32px; padding: 0; border: 0; background: none; border-radius: 0; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace .line-footer { margin-top: 0; }
+:is(.portal .workspace-content, body) .invoice-template-workspace.invoice-template-workspace .action-grid .btn { min-width: 0; }

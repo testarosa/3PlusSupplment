@@ -7,6 +7,38 @@
   margin: 0;
 }
 
+.ap-create-page {
+  scroll-margin-top: .75rem;
+}
+
+.ap-create-page .ap-batch-link {
+  display: inline-flex;
+  margin-top: .6rem;
+}
+
+.ap-create-page [hidden] {
+  display: none;
+}
+
+.ap-create-page .ap-page-heading p,
+.ap-create-page .crdr-stage .panel-heading p {
+  margin: .15rem 0 0;
+  color: var(--portal-muted);
+}
+
+.ap-create-page .crdr-stage .panel-heading {
+  margin-bottom: .65rem;
+}
+
+.ap-create-page .ap-review-form .panel {
+  padding: clamp(.85rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--portal-line);
+}
+
+.ap-create-page .ap-review-form .panel-heading {
+  margin-bottom: 0;
+}
+
 .ap-invoice-page .ap-step-note {
   margin: .25rem 0;
   color: var(--portal-muted);
@@ -71,28 +103,9 @@
   gap: .5rem;
 }
 
-.ap-vendor-anchor {
-  position: relative;
-  min-width: 0;
-}
-
-.ap-vendor-anchor input {
-  width: 100%;
-}
-
-.billing-user-popup.ap-code-popup {
-  position: fixed;
-  inset: auto;
-  z-index: 100;
-  max-width: none;
-  overflow: auto;
-  color: var(--portal-ink);
-  font: .875rem var(--portal-font);
-}
-
-.ap-code-popup ul {
-  max-height: none;
-  overflow: visible;
+.ap-preview-vendor {
+  width: min(100%, 30rem);
+  padding: var(--preview-inset);
 }
 
 .ap-invoice-page .line-table {
@@ -145,3 +158,5 @@
   min-width: 0;
   width: 100%;
 }
+
+.ap-vendor-mapping { border-top: 1px solid #d8ded9; margin-top: .8rem; padding-top: .6rem; }

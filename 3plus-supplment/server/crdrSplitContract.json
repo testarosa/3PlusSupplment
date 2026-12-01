@@ -1,0 +1,34 @@
+{
+  "instructions": "Identify separate invoices or credit/debit notes in this PDF BEFORE charge extraction. Return groups of 1-based page numbers, in document order, one group per distinct invoice/note. Keep continuation pages and supporting attachments with their invoice. Never combine different invoice numbers. Assign every page exactly once. If boundaries are ambiguous, return confident=false. Do not extract charges.",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "confident",
+      "documents"
+    ],
+    "properties": {
+      "confident": {
+        "type": "boolean"
+      },
+      "documents": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pages"
+          ],
+          "properties": {
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { findBillingUsers } from '../api/billingUsers'
 
-export default function BillingUserFilter({ value, onChange }) {
+export default function BillingUserFilter({ value, onChange, label = 'Created by' }) {
   const id = useId()
   const input = useRef(null)
   const [open, setOpen] = useState(false)
@@ -58,7 +58,7 @@ export default function BillingUserFilter({ value, onChange }) {
 
   return (
     <div className="field billing-user-filter">
-      <label htmlFor={id}>Created by</label>
+      <label htmlFor={id}>{label}</label>
       <div className="billing-user-input">
         <input id={id} ref={input} role="combobox" type="text" autoComplete="off" spellCheck={false}
           aria-autocomplete="list" aria-expanded={expanded} aria-controls={id + '-users'}
@@ -71,7 +71,7 @@ export default function BillingUserFilter({ value, onChange }) {
             onChange(event.target.value)
           }} />
         {value && (
-          <button className="btn ghost" type="button" aria-label="Clear Created by filter" onClick={() => {
+          <button className="btn ghost" type="button" aria-label={`Clear ${label} filter`} onClick={() => {
             onChange('')
             input.current?.focus()
             close()

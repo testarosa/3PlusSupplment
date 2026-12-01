@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from "react";
+import { isCrdrProfitShare } from './crdrProfitShareFlag.js'
+import BillingUserFilter from './components/BillingUserFilter'
+import CrdrTemplateActionIcon from './components/CrdrTemplateActionIcon'
+import { copyCrdrTemplate } from './crdrTemplateCopy'
+import CrdrTemplateHeading from './components/CrdrTemplateHeading'
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import "./ListCrdrTemplates.css";
+import './CrdrTemplateWorkspace.css'
 import { deleteCrdrTemplate, getCrdrTemplate } from "./api/ListCrdrTemplate";
 import { selectAuth } from "./store/slices/authSlice";
 
@@ -33,7 +39,7 @@ const parseMaybeJson = (payload) => {
 
 const getErrorMessage = (err, fallback) => {
   const data = parseMaybeJson(err?.response?.data ?? err?.data);
-  if (typeof data === "string" && data.trim()) return data.trim();
+  if (typeof data === "string" && data.trim() && !/^\s*</.test(data)) return data.trim();
   if (data && typeof data === "object") {
     const message = data.message || data.error || data.title || data.detail || data.msg;
     if (typeof message === "string" && message.trim()) return message.trim();
@@ -47,6 +53,7 @@ function ListCrdrTemplates() {
   const { user } = useSelector(selectAuth);
   const [searchName, setSearchName] = useState("");
   const [searchAgentName, setSearchAgentName] = useState("");
+  const [searchUserName, setSearchUserName] = useState("");
   const [lastQuery, setLastQuery] = useState(null);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -63,7 +70,7 @@ function ListCrdrTemplates() {
     user?.F_UserName ??
     "";
 
-  const loadTemplates = async ({ name, agentName, userName }) => {
+  const loadTemplates = useCallback(async ({ name, agentName, userName }) => {
     const nextQuery = {
       name: String(name ?? "").trim(),
       agentName: String(agentName ?? "").trim(),
@@ -71,7 +78,7 @@ function ListCrdrTemplates() {
     };
 
     if (!nextQuery.userName) {
-      setError("Sign-in user is required to search.");
+      setError("Select or enter a user to search their templates.");
       setRows([]);
       setLastQuery(null);
       setPage(1);
@@ -96,14 +103,19 @@ function ListCrdrTemplates() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    setSearchUserName(String(loginUserName));
+    if (loginUserName) void loadTemplates({ name: '', agentName: '', userName: loginUserName });
+  }, [loginUserName, loadTemplates]);
 
   const doSearch = (e) => {
     if (e && e.preventDefault) e.preventDefault();
     loadTemplates({
       name: searchName,
       agentName: searchAgentName,
-      userName: loginUserName,
+      userName: searchUserName,
     });
   };
 
@@ -169,12 +181,17 @@ function ListCrdrTemplates() {
       agent: row.agent ?? 0,
       agentName: row.agentName ?? "",
       term: row.term ?? 0,
+      profitShareMode: row.profitShareMode ?? null,
+      profitShareValue: row.profitShareValue ?? null,
       details: Array.isArray(row.details)
         ? row.details.map((det) => ({
             detailId: det?.detailId ?? null,
             description: det?.description ?? "",
             debit: det?.debit ?? 0,
             credit: det?.credit ?? 0,
+            perContainer: det?.perContainer === true,
+            perHbl: det?.perHbl === true,
+            isProfitShare: isCrdrProfitShare(det),
           }))
         : [],
     };
@@ -199,29 +216,27 @@ function ListCrdrTemplates() {
         throw new Error(payload?.message || "Failed to delete CRDR template");
       }
       setRows((prev) => prev.filter((item) => item?.headerId !== id));
-      if (payload?.message) setError(payload.message);
+      setExpandedHeaderId(null);
+      setPage((current) => Math.max(1, Math.min(current, Math.ceil((rows.length - 1) / PAGE_SIZE))));
     } catch (err) {
       setError(getErrorMessage(err, "Failed to delete CRDR template"));
     }
   };
 
   return (
-    <div className="templates-shell">
-      <section className="panel template-hero">
-        <div className="hero-text">
-          <p className="eyebrow">CRDR TEMPLATE</p>
-          <h3>CRDR Templates</h3>
-        </div>
-
-      </section>
+    <div className="templates-shell crdr-template-workspace crdr-template-library">
+      <CrdrTemplateHeading title="CR/DR templates" subtitle="Reusable charges for your agents.">
+        <button type="button" className="btn primary template-icon-action" title="New template" aria-label="New template" onClick={() => navigate("/crdr-templates/create")}><CrdrTemplateActionIcon name="add" /></button>
+      </CrdrTemplateHeading>
 
       <section className="panel template-search">
-        <form className="search-form crdr-search-row" onSubmit={doSearch}>
+        <form className="search-form crdr-search-row crdr-template-filters" onSubmit={doSearch}>
+          <BillingUserFilter label="Operator" value={searchUserName} onChange={setSearchUserName} />
           <label className="field">
             <span>Template name</span>
             <input
               className="search-input"
-              placeholder="Try TEST1"
+              placeholder="Search template name"
               value={searchName}
               onChange={(e) => setSearchName(e.target.value)}
             />
@@ -230,35 +245,31 @@ function ListCrdrTemplates() {
             <span>Agent name</span>
             <input
               className="search-input"
-              placeholder="Try TEST"
+              placeholder="Search agent name"
               value={searchAgentName}
               onChange={(e) => setSearchAgentName(e.target.value)}
             />
           </label>
-          <button type="submit" className="btn primary crdr-search-btn" disabled={loading}>
-            {loading ? "Searching…" : "Search CRDR templates"}
+          <button type="submit" className="btn primary crdr-search-btn template-icon-action" title="Search templates" aria-label={loading ? "Searching templates" : "Search templates"} disabled={loading}>
+            <CrdrTemplateActionIcon name="search" />
           </button>
-          <button
-            type="button"
-            className="btn outline crdr-search-btn"
-            onClick={() => navigate("/crdr-templates/create")}
-            disabled={loading}
-          >
-            New CRDR Template
-          </button>
+          <button type="button" className="btn outline template-icon-action" title="Clear filters" aria-label="Clear filters" disabled={loading} onClick={() => {
+            setSearchName(""); setSearchAgentName(""); setSearchUserName(String(loginUserName));
+            loadTemplates({ name: "", agentName: "", userName: loginUserName });
+          }}><CrdrTemplateActionIcon name="clear" /></button>
         </form>
       </section>
 
       <section className="panel table-panel">
         <header className="table-header">
           <div>
-            <h3>CRDR Template Header(s)</h3>
+            <h3>Saved templates</h3>
             <p>
-              {stats.total} record(s)
+              {stats.total} template{stats.total === 1 ? "" : "s"}
               {rows.length > 0 ? ` • showing ${pageRange.start}-${pageRange.end} of ${pageRange.total}` : ""}
             </p>
           </div>
-          {rows.length > 0 && (
+          {rows.length > PAGE_SIZE && (
             <div className="search-actions" aria-label="CRDR pages">
               <button
                 type="button"
@@ -300,10 +311,11 @@ function ListCrdrTemplates() {
         </header>
 
         <div className={`table-wrapper ${loading ? "is-loading" : ""}`}>
-          {error && <div className="error-row">{error}</div>}
+          {error && <div className="error-row" role="alert">{error}</div>}
+          {loading && <div className="empty-row" role="status">Loading templates…</div>}
 
           {!loading && !error && rows.length === 0 && (
-            <div className="empty-row">No results yet. Search by template or agent (both optional).</div>
+            <div className="empty-row"><h3>No templates found</h3><p>Clear the filters or create a new template to get started.</p></div>
           )}
 
           {!loading && !error && rows.length > 0 && (
@@ -337,24 +349,30 @@ function ListCrdrTemplates() {
                           <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
                             <button
                               type="button"
-                              className="btn outline"
+                              className="btn outline template-icon-action"
+                              title={isOpen ? "Hide charges" : "View charges"}
+                              aria-label={isOpen ? "Hide charges" : "View charges"}
+                              aria-expanded={isOpen}
                               onClick={() => toggleExpanded(row.headerId)}
                             >
-                              {isOpen ? "Hide" : "View"}
+                              <CrdrTemplateActionIcon name="view" />
                             </button>
                             <button
                               type="button"
-                              className="btn outline"
+                              className="btn outline template-icon-action" title="Edit template" aria-label="Edit template"
                               onClick={() => handleEditTemplate(row)}
                             >
-                              Edit
+                              <CrdrTemplateActionIcon name="edit" />
                             </button>
+                            <button type="button" className="btn outline template-icon-action" title="Copy template" aria-label="Copy template" onClick={() => navigate('/crdr-templates/create', {
+                              state: { template: copyCrdrTemplate(row), mode: 'copy' },
+                            })}><CrdrTemplateActionIcon name="copy" /></button>
                             <button
                               type="button"
-                              className="btn danger"
+                              className="btn danger template-icon-action" title="Delete template" aria-label="Delete template"
                               onClick={() => handleRemoveTemplate(row)}
                             >
-                              Delete
+                              <CrdrTemplateActionIcon name="delete" />
                             </button>
                           </div>
                         </td>
@@ -364,7 +382,7 @@ function ListCrdrTemplates() {
                         <tr>
                           <td colSpan={7} style={{ paddingTop: 0 }}>
                             <div className="detail-panel" style={{ padding: "1rem 0" }}>
-                              <h4 style={{ margin: "0 0 0.75rem" }}>Details</h4>
+                              <h4 style={{ margin: "0 0 0.75rem" }}>Charge lines</h4>
                               {details.length === 0 ? (
                                 <div className="empty-row">No detail lines.</div>
                               ) : (
@@ -375,7 +393,7 @@ function ListCrdrTemplates() {
                                       <th>Description</th>
                                       <th>Debit</th>
                                       <th>Credit</th>
-                                      <th>PShare</th>
+                                      <th>Per container</th><th>Per HBL</th><th>Profit share</th>
                                     </tr>
                                   </thead>
                                   <tbody>
@@ -385,7 +403,7 @@ function ListCrdrTemplates() {
                                         <td>{det.description || "-"}</td>
                                         <td>{det.debit ?? 0}</td>
                                         <td>{det.credit ?? 0}</td>
-                                        <td>{det.pShare ?? "0"}</td>
+                                        <td>{det.perContainer ? "Yes" : "No"}</td><td>{det.perHbl ? "Yes" : "No"}</td><td>{isCrdrProfitShare(det) ? "Yes" : "No"}</td>
                                       </tr>
                                     ))}
                                   </tbody>

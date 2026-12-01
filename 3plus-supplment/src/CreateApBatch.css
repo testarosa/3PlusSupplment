@@ -1,0 +1,59 @@
+.ap-batch-page .ap-batch-setup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.ap-batch-page h2 {
+  margin: 0 0 .6rem;
+}
+
+.ap-batch-page .ap-batch-setup p {
+  color: var(--portal-muted);
+}
+
+.ap-batch-page .document-dropzone {
+  margin-bottom: .6rem;
+}
+
+.ap-batch-page .ap-batch-table {
+  min-width: 55rem;
+}
+
+.ap-batch-page .ap-batch-bill {
+  min-width: 9rem;
+  max-width: 18rem;
+  min-height: 2rem;
+}
+.ap-batch-table td {
+  overflow-wrap: anywhere;
+}
+
+.ap-batch-table small {
+  display: block;
+  color: var(--portal-muted);
+}
+
+.ap-batch-table [data-status="saved"] {
+  color: #255c35;
+}
+
+.ap-batch-table [data-status="rejected"],
+.ap-batch-table [data-status="unconfirmed"] {
+  color: #853818;
+}
+
+.ap-batch-row-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+
+.portal .workspace-content .ap-batch-page .btn.batch-icon-action,
+.ap-batch-page .btn.batch-icon-action {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; min-width: 34px; min-height: 34px; padding: 8px;
+  flex: 0 0 34px;
+}
