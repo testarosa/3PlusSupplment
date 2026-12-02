@@ -14,3 +14,107 @@
 
 
 .billing-chat-panel{overflow-y:auto}.billing-chat-panel>header,.billing-chat-toolbar,.billing-chat-summary,.billing-chat-compose{flex-shrink:0}
+.billing-chat-panel[hidden]{display:none}
+.billing-batch-chat{display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden}
+.billing-batch-chat .billing-chat-messages{flex:1 1 160px;min-height:90px;max-height:240px}
+.billing-batch-selections{padding:12px 16px;overflow-y:auto;flex:1 1 230px;min-height:100px;border-top:1px solid #dfe5d9;font-size:12px}
+.billing-batch-selections>label{display:block;margin:9px 0}
+.billing-batch-selections select,.billing-batch-selections input{box-sizing:border-box;width:100%;padding:7px;border:1px solid #cbd5c4;border-radius:5px;background:#fff;font:inherit;color:inherit}
+.billing-batch-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.billing-batch-dates label{font-size:11px}
+.billing-batch-shipment{display:grid;grid-template-columns:1fr auto;gap:6px;border-bottom:1px solid #e2e7dc;padding:9px 0}
+.billing-batch-shipment strong{grid-column:1/-1;font-size:12px}
+.billing-batch-selections button,.billing-batch-chat .billing-chat-compose button{font:600 12px/1.3 inherit;padding:8px 10px;border:1px solid #c5d1bd;border-radius:5px;background:#fff;color:#254d3d;cursor:pointer}
+.billing-batch-selections .billing-chat-primary{background:#226854;color:#fff}
+.billing-batch-selections button:disabled{opacity:.5;cursor:default}
+.billing-batch-ready{background:#f0f6ed;padding:10px;border-radius:6px;margin:10px 0}
+.billing-batch-ready p{font-size:12px;margin:7px 0}.billing-batch-ready small{display:block}
+.billing-batch-actions{display:flex;gap:7px;flex-wrap:wrap}
+.billing-batch-chat .billing-chat-compose{flex:0 0 auto}
+.billing-batch-chat .billing-chat-compose small{font-size:10px;color:#647267;display:block;line-height:1.4;margin-top:6px}
+.billing-batch-chat .billing-chat-messages{min-height:70px}
+.billing-batch-selections{min-height:80px}
+.billing-batch-ready{flex:0 0 auto;margin:0;padding:10px 16px;border-top:1px solid #dce6d6;border-radius:0}
+.billing-batch-ready button,.billing-batch-prepare button{font-family:inherit;font-size:12px;font-weight:600;padding:8px 11px;border:1px solid #c5d1bd;border-radius:5px;background:#fff;color:#254d3d;cursor:pointer}
+.billing-batch-ready button:disabled,.billing-batch-prepare button:disabled{opacity:.5;cursor:default}
+.billing-batch-ready .billing-chat-primary,.billing-batch-prepare .billing-chat-primary{background:#226854;color:#fff}
+.billing-batch-results{font-size:11px;margin:7px 0;max-height:95px;overflow-y:auto}
+.billing-batch-results summary{cursor:pointer;color:#4a6855}
+.billing-batch-prepare{flex:0 0 auto;padding:0 16px 8px}
+.billing-batch-prepare:empty{display:none}
+.billing-batch-agent-choices{display:grid;gap:6px;margin:10px 0}
+.billing-batch-agent-choices button{text-align:left;white-space:normal;padding:9px 11px;border:1px solid #b7cbb8;border-radius:6px;background:#fff;color:#234d39;cursor:pointer;font:inherit}
+.billing-batch-agent-choices strong{display:block;font-size:12px}
+.billing-batch-agent-choices small{font-size:10px;color:#708176}
+.billing-batch-agent-choices button:hover{background:#edf6ec}
+.billing-batch-agent-choices button:disabled{opacity:.5;cursor:default}
+
+/* Keep one scrollable workspace and a visible message composer. */
+.billing-batch-workspace{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.billing-batch-workspace .billing-chat-messages{max-height:none;min-height:180px;overflow:visible;padding:16px}
+.billing-batch-settings{margin:0 16px 14px;border:1px solid #dce3d8;border-radius:8px;background:#fff}
+.billing-batch-settings>summary{cursor:pointer;padding:12px;font-weight:600;list-style-position:inside}
+.billing-batch-settings>summary small{display:block;margin:4px 0 0 16px;color:#667068;font-size:11px;font-weight:400;overflow-wrap:anywhere}
+.billing-batch-settings .billing-batch-selections{overflow:visible;min-height:0;padding:4px 12px 12px;border-top:1px solid #e5e9e1}
+.billing-batch-workspace .billing-batch-ready{margin:0 16px 14px;padding:12px;border:1px solid #dce6d6;border-radius:8px}
+.billing-batch-workspace .billing-batch-results{max-height:none;overflow:visible}
+.billing-batch-workspace .billing-batch-actions{margin-top:10px}
+.billing-batch-chat .billing-chat-compose{padding:12px 16px;background:#fffefa}
+.billing-batch-chat .billing-chat-compose textarea{resize:none;min-height:56px;max-height:80px}
+.billing-batch-chat .billing-chat-compose small{margin-top:8px}
+
+.billing-batch-guidance{padding:12px;margin:12px 0 0;border-left:3px solid #216653;background:#f3f7f1;border-radius:0 6px 6px 0}
+.billing-batch-guidance>small{display:block;color:#617568;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.billing-batch-guidance>strong{display:block;margin:3px 0;font-size:13px}
+.billing-batch-guidance p{margin:5px 0;font-size:12px}
+.billing-batch-guidance input{display:block;width:100%;font:inherit;padding:7px;border:1px solid #c8d0c3;border-radius:5px;background:#fff}
+
+.billing-batch-question{margin-top:12px}
+.billing-batch-question input{display:block;width:100%;font:inherit;padding:8px;border:1px solid #c8d0c3;border-radius:6px;background:#fff;color:inherit}
+.billing-batch-chat .billing-batch-agent-choices>p{margin:0 12px 5px;line-height:1.6}
+.billing-batch-chat .billing-batch-agent-choices button{padding:11px 13px;border-radius:10px}
+.billing-batch-chat .billing-chat-message{line-height:1.65}
+.billing-batch-chat .billing-chat-message p{margin:0}
+
+/* Consistent sender colors, labels and alignment in every chat mode. */
+.billing-chat-panel .billing-chat-message{width:fit-content;max-width:92%;padding:11px 13px;margin-bottom:12px;border:1px solid transparent}
+.billing-chat-panel .billing-chat-message.assistant{margin-left:0;margin-right:auto;background:#f3f5f2;color:#29342f;border-color:#dde3da;border-radius:12px 12px 12px 3px}
+.billing-chat-panel .billing-chat-message.user{max-width:85%;margin-left:auto;margin-right:0;background:#216653;color:#fff;border-color:#216653;border-radius:12px 12px 3px 12px}
+.billing-chat-panel .billing-chat-speaker{display:block;font-size:11px;font-weight:700;line-height:1.4;margin-bottom:5px;color:#4b6254}
+.billing-chat-panel .billing-chat-message.user .billing-chat-speaker{color:#e1f1ea}
+.billing-batch-agent-choices{max-width:92%;margin-right:auto}
+.billing-chat-panel .billing-batch-question{width:92%}
+
+.billing-chat-progress>div{display:flex;align-items:center;gap:10px;font-size:12px;color:#52685a}
+.billing-chat-progress-dots{display:inline-flex;gap:4px;align-items:center;height:18px}
+.billing-chat-progress-dots i{width:6px;height:6px;border-radius:50%;background:#216653;animation:billing-chat-pulse 1.2s infinite ease-in-out}
+.billing-chat-progress-dots i:nth-child(2){animation-delay:.15s}
+.billing-chat-progress-dots i:nth-child(3){animation-delay:.3s}
+@keyframes billing-chat-pulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.billing-chat-progress-dots i{animation:none;opacity:.8}}
+.billing-batch-chat .billing-chat-compose>div{justify-content:flex-end}
+
+.billing-chat-note-results{padding-left:18px;margin:10px 0;font-size:12px;white-space:normal}
+.billing-chat-note-results li{margin:6px 0}
+.billing-chat-note-results li>span{display:block;color:#8a4636}
+
+/* 3PLUS identity and readable conversational hierarchy. */
+.billing-chat-panel{font-size:14px;line-height:1.6}
+.billing-chat-brand{display:flex;align-items:center;gap:10px}
+.billing-chat-brand img{flex:none}
+.billing-chat-panel .billing-chat-brand h2{font:750 19px/1.25 'Segoe UI',Arial,sans-serif;letter-spacing:.025em}
+.billing-chat-panel .billing-chat-brand p{font-size:12px;margin-top:2px;color:#63736a}
+.billing-chat-panel .billing-chat-message{padding:12px 14px;margin-bottom:14px}
+.billing-chat-panel .billing-chat-speaker{display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.025em;margin-bottom:7px}
+.billing-chat-panel .assistant .billing-chat-speaker::before{content:'';display:inline-block;width:16px;height:16px;background:url('/orange-3.svg') center/contain no-repeat;flex:none}
+.billing-chat-panel .assistant .billing-chat-speaker{color:#244e3d}
+.billing-chat-panel .billing-chat-result-title{font-size:15px;font-weight:650;line-height:1.5}
+.billing-chat-panel .billing-chat-note-results{list-style:none;padding:0;margin:12px 0;font-size:13px}
+.billing-chat-note-results li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 14px;padding:8px 0;margin:0;border-bottom:1px solid #dfe5de}
+.billing-chat-note-results .billing-chat-note-amount{display:inline;color:#244e3d;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.billing-chat-note-results .billing-chat-note-receipt{flex-basis:100%;color:#63736a;font-size:11px}
+.billing-chat-note-results li>span:not(.billing-chat-note-amount):not(.billing-chat-note-receipt){flex-basis:100%}
+.billing-chat-panel .billing-chat-next-action{line-height:1.7}
+.billing-chat-next-action strong{color:#174e3c}
+
+.billing-chat-panel .assistant p strong{font-weight:750;color:#174e3c}

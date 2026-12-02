@@ -70,5 +70,7 @@ export async function saveCrdrBatchNote(payload, userId) {
     throw new Error('PLUS did not confirm the save. Check the CR/DR list before retrying.', { cause: error })
   }
   if (response?.success !== true) throw new Error('PLUS did not confirm the save. Check the CR/DR list before retrying.')
-  return getConfirmedCrdrHeader(response)
+  const header = getConfirmedCrdrHeader(response)
+  if (!header) throw new Error('PLUS did not confirm the note number. Check the CR/DR list before retrying.')
+  return header
 }

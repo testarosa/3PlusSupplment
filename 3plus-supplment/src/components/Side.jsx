@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { PortalIcon } from './PortalNav'
 
+const RateManagement = lazy(() => import('../RateManagement'))
 const BillingAssistantReview = lazy(() => import('../BillingAssistantReview'))
 const ListInvoiceTemplate = lazy(() => import('../ListInvoiceTemplate'))
 const ListCrdrTemplates = lazy(() => import('../ListCrdrTemplates'))
@@ -13,6 +14,7 @@ const EditCrdrTemplate = lazy(() => import('../EditCrdrTemplate'))
 const CreateInvoice = lazy(() => import('../CreateInvoice'))
 const CreateCrdr = lazy(() => import('../CreateCrdr'))
 const CreateCrdrBatch = lazy(() => import('../CreateCrdrBatch'))
+const CreateCrdrTemplateBatch = lazy(() => import('../CreateCrdrTemplateBatch'))
 const CreateApInvoice = lazy(() => import('../CreateApInvoice'))
 const CreateApBatch = lazy(() => import('../CreateApBatch'))
 const ListApInvoices = lazy(() => import('../ListApInvoices'))
@@ -63,6 +65,7 @@ function Side({ location, navigate, EditWrapper }) {
     <Suspense fallback={<div className="portal-message" role="status">Loading workspace...</div>}>
       <Routes location={location}>
         <Route path="/" element={<Overview />} />
+        <Route path="/rates" element={<RateManagement />} />
         <Route path="/invoices" element={<ListInvoice />} />
         <Route path="/invoices/create" element={<CreateInvoice />} />
         <Route path="/invoices/edit/:id" element={<EditInvoice />} />
@@ -76,6 +79,7 @@ function Side({ location, navigate, EditWrapper }) {
         <Route path="/crdr" element={<ListCrdr />} />
         <Route path="/crdr/create" element={<CreateCrdr />} />
         <Route path="/crdr/batch" element={<CreateCrdrBatch />} />
+        <Route path="/crdr/template-batch" element={<CreateCrdrTemplateBatch />} />
         <Route path="/crdr/edit/:id" element={<EditCrdr />} />
         <Route path="/crdr-templates" element={<ListCrdrTemplates />} />
         <Route path="/crdr-templates/create" element={<CreateCrdrTemplate />} />

@@ -1,4 +1,5 @@
 const paths = {
+  templateBatch: 'M8 3h13v14H8z M3 7v14h13 M11 7h7 M11 10h7 M11 13h4',
   upload: 'M12 16V3 M7 8l5-5 5 5 M4 15v6h16v-6',
   save: 'M4 3h13l4 4v14H3V3h1 M7 3v6h10V3 M7 21v-8h10v8',
   back: 'M20 12H4 M10 6l-6 6 6 6',

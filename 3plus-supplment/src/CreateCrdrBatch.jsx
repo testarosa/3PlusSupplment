@@ -1,3 +1,4 @@
+import CrdrPrintZipButton from './components/CrdrPrintZipButton'
 import CrdrAgentMappingDialog from './components/CrdrAgentMappingDialog'
 import {useCrdrReconciliationPrompt} from './useCrdrReconciliationPrompt'
 import { useCrdrAgentMappingPrompt } from './useCrdrAgentMappingPrompt'
@@ -22,17 +23,18 @@ import { isZipFile } from './billingDocumentFiles'
 import DocumentDropzone from './components/DocumentDropzone'
 import { selectAuth } from './store/slices/authSlice'
 import './CreateApBatch.css'
+import './CreateCrdrBatch.css'
 
 const labels = { pending: 'Needs review', ready: 'Ready', saving: 'Saving...', saved: 'Saved', rejected: 'Rejected', unconfirmed: 'Check PLUS' }
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const queueRow = (file) => ({ id: crypto.randomUUID(), file, status: 'pending' })
 const errorMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback
 
-export default function CreateCrdrBatch() {
+export default function CreateCrdrBatch({initialRows=[],templateMode=false,onNewTemplateBatch}) {
   const userId = getCrdrUserId(useSelector(selectAuth).user)
   const { prompt: mappingPrompt, requestMapping } = useCrdrAgentMappingPrompt()
   const reconciliationPrompt=useCrdrReconciliationPrompt()
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState(initialRows)
   const [activeId, setActiveId] = useState(null)
   const [progress, setProgress] = useState(null)
   const [uploading, setUploading] = useState(false)
@@ -177,6 +179,7 @@ export default function CreateCrdrBatch() {
     if (header.fYourRef.length > 40) return 'Agent reference must be 40 characters or fewer.'
     if (data.dueDate && data.invoiceDate && data.netTerm === '') return 'Due date must be on or after the invoice date.'
     if (hasCrdrBatchDuplicate(rows, activeId, data, payload)) return 'This note number, agent, and B/L are already in this batch.'
+    if(templateMode&&rows.some(row=>row.id!==activeId&&row.payload?.getCrdrDto.fTbName===header.fTbName&&row.payload?.getCrdrDto.fTbid===header.fTbid&&row.payload?.getCrdrDto.fAgent===header.fAgent))return 'This agent and shipment bill are already in the template batch.'
     update(activeId, { data, payload, status: 'ready', issue: '' })
     setActiveId(null)
     return ''
@@ -203,21 +206,23 @@ export default function CreateCrdrBatch() {
     }
   }
 
-  if (active) return <CreateCrdr key={active.id} title={active.file?.name || 'Review CR/DR batch note'}
+  if (active) return <CreateCrdr key={active.id} title={active.file?.name || active.sourceLabel || 'Review CR/DR batch note'}
     initialData={active.data} initialFile={active.file} reviewIssue={active.issue}
     onPrepare={markReady} onCancel={() => setActiveId(null)} />
 
-  return <div className="create-invoice-page ap-invoice-page ap-batch-page">
+  return <div className="create-invoice-page ap-invoice-page ap-batch-page crdr-batch-page">
     {mappingPrompt && <CrdrAgentMappingDialog {...mappingPrompt} />}
     {reconciliationPrompt.dialog}
-    <header className="panel ap-page-heading">
-      <h1>Create CR/DR Batch</h1>
-      <p>Credit, debit, and mixed notes can share a batch. Each note keeps its own agent and shipment.</p>
+    <header className="panel ap-page-heading crdr-batch-heading">
+      <div className="crdr-batch-heading-copy"><span className="crdr-batch-eyebrow">Credit / Debit Notes</span><h1>{templateMode?'CR/DR Template Batch':'Create CR/DR Batch'}</h1>
+      <p>{templateMode?'One note per shipment, populated from your shared template. Review individual charges or save all ready notes.':'Credit, debit, and mixed notes can share a batch. Each note keeps its own agent and shipment.'}</p></div>
+      {!templateMode&&<Link className="btn outline" to="/crdr/template-batch" onClick={event=>{if(hasUnsaved&&!window.confirm('Switch to template batch? Unsaved notes in this batch will be discarded.'))event.preventDefault()}}>Template batch · Multiple shipments</Link>}
+      {templateMode&&onNewTemplateBatch&&<button className="btn outline" type="button" disabled={busy} onClick={()=>{if(!hasUnsaved||window.confirm('Start another template batch? Unsaved notes in this batch will be discarded.'))onNewTemplateBatch()}}>New template batch</button>}
     </header>
-    <section className="panel ap-batch-setup" aria-labelledby="crdr-batch-add">
+    {!templateMode&&<section className="panel ap-batch-setup" aria-labelledby="crdr-batch-add">
       <div>
-        <h2 id="crdr-batch-add">1. Add notes</h2>
-        <p>Drop invoices or notes here. PDFs containing multiple invoices are separated before extraction; continuation pages stay together. {crdrAirImportEnabled ? 'Ocean and air import shipments are supported.' : 'Uses the same ocean import support as single-note creation.'}</p>
+        <span className="crdr-batch-step">STEP 1</span><h2 id="crdr-batch-add">Add documents</h2>
+        <p>Upload notes or add one manually. Multi-invoice PDFs are split automatically; continuation pages stay together.</p>
         <button className="btn outline" type="button" disabled={busy || rows.length >= limit}
           onClick={() => void addFiles([null])}>Add manual note</button>
       </div>
@@ -225,12 +230,12 @@ export default function CreateCrdrBatch() {
         disabledHint={`PDF, PNG, or JPEG up to 10 MB each, or ZIP up to 50 MB. Up to ${limit} notes per batch.`} />
       {uploading && <p role="status">Unpacking ZIP files...</p>}
       {notice && <p className="inline-error" role="status">{notice}</p>}
-    </section>
+    </section>}
     <section className="panel line-panel" aria-labelledby="crdr-batch-review">
       <header className="panel-heading">
-        <div><h2 id="crdr-batch-review">2. Review and save</h2>
-          <p>Clean notes become Ready. Nothing is written to PLUS until you save the batch.</p></div>
-        {crdrExtractionEnabled && (extracting
+        <div><span className="crdr-batch-step">{templateMode?'REVIEW':'STEP 2'}</span><h2 id="crdr-batch-review">Review and save</h2>
+          <p>Review extracted notes, then save the ready batch to PLUS.</p></div>
+        {!templateMode && crdrExtractionEnabled && (extracting
           ? <button className="btn outline" type="button" onClick={() => extraction.current?.abort()}>Stop extraction</button>
           : <button className="btn primary" type="button" disabled={busy || !queued.length} onClick={extractAll}>Extract all notes</button>)}
       </header>
@@ -246,7 +251,7 @@ export default function CreateCrdrBatch() {
             const billType = row.data?.refPayload?.airImport ? 'airway bill' : 'B/L'
             const net = getCrdrBatchNetTotal(row)
             return <tr key={row.id}>
-              <td>{row.file?.name || `Manual note ${index + 1}`}</td><td>{draft?.noteNumber || '-'}</td>
+              <td>{row.file?.name || row.sourceLabel || `Manual note ${index + 1}`}</td><td>{draft?.noteNumber || row.receipt || (templateMode?'Assigned by PLUS on save':'-')}</td>
               <td>{row.data?.agent || draft?.agentName || '-'}</td><td>{row.data?.ref || draft?.referenceNumber || '-'}</td>
               <td>{row.data?.blList?.length && !['saved', 'unconfirmed'].includes(row.status)
                 ? <select className="input-control ap-batch-bill" aria-label={`${billType} for note ${index + 1}`}
@@ -274,12 +279,13 @@ export default function CreateCrdrBatch() {
             </tr>
           })}</tbody>
         </table>
-      </div> : <p>No notes added yet.</p>}
+      </div> : <div className="crdr-batch-empty"><strong>Your batch is empty</strong><span>Add documents above to start extracting and reviewing notes.</span></div>}
       {rows.length > 0 && <p role="status">{saved} saved / {ready.length} ready / {pending} need review
         {rejected ? ` / ${rejected} rejected` : ''}{uncertain ? ` / ${uncertain} unconfirmed` : ''}.</p>}
       {uncertain > 0 && <p><Link to="/crdr" target="_blank" rel="noopener noreferrer">Check the CR/DR list</Link> before retrying unconfirmed notes.</p>}
       {!userId && <p>Sign in with a PLUS user to save this batch.</p>}
       <div className="action-row">
+        <CrdrPrintZipButton rows={rows} disabled={busy}/>
         {!busy && <Link className="btn ghost" to="/crdr" onClick={(event) => {
           if (hasUnsaved && !window.confirm('Leave this batch? Unsaved reviews will be lost.')) event.preventDefault()
         }}>{hasUnsaved ? 'Leave batch' : 'Back to CR/DR notes'}</Link>}

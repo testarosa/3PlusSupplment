@@ -1,0 +1,28 @@
+.crdr-batch-page { gap: 18px; }
+.crdr-batch-page .crdr-batch-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:20px 0; margin:0; }
+.crdr-batch-page .crdr-batch-heading h1 { font-family:inherit; font-size:26px; font-weight:750; line-height:1.25; margin:5px 0 8px; }
+.crdr-batch-page .crdr-batch-heading p { margin:0; color:var(--portal-muted); font-size:14px; }
+.crdr-batch-eyebrow,.crdr-batch-step { display:block; color:var(--portal-muted); font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+.crdr-batch-page .crdr-batch-heading > .btn { flex-shrink:0; }
+.crdr-batch-page .ap-batch-setup { grid-template-columns:minmax(240px, .8fr) minmax(320px,1.2fr); align-items:center; padding:22px; gap:28px; }
+.crdr-batch-page h2 { font-family:inherit; font-size:18px; font-weight:700; line-height:1.3; margin:5px 0 8px; }
+.crdr-batch-page .ap-batch-setup p,.crdr-batch-page .panel-heading p { font-size:14px; line-height:1.55; margin:0 0 14px; }
+.crdr-batch-page .document-dropzone { margin:0; min-height:140px; align-content:center; background:#fafbf8; }
+.crdr-batch-page .line-panel { padding:22px; }
+.crdr-batch-page .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:16px; }
+.crdr-batch-page .panel-heading p { margin-bottom:0; color:var(--portal-muted); }
+.crdr-batch-page .btn { box-shadow:none; }
+.crdr-batch-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:28px 16px; border:1px dashed #d4dacf; border-radius:8px; background:#fafbf8; font-size:14px; }
+.crdr-batch-empty span { color:var(--portal-muted); font-size:13px; text-align:center; }
+.crdr-batch-page .action-row { display:flex; justify-content:flex-end; gap:10px; padding-top:18px; margin-top:18px; border-top:1px solid #e2e5dd; }
+@media(max-width:760px) {
+ .crdr-batch-page .crdr-batch-heading { align-items:flex-start; flex-direction:column; gap:14px; }
+ .crdr-batch-page .ap-batch-setup { grid-template-columns:1fr; gap:18px; }
+ .crdr-batch-page .panel-heading { align-items:flex-start; flex-wrap:wrap; }
+ .crdr-batch-page .action-row { flex-wrap:wrap; }
+}
+.crdr-batch-page.ap-invoice-page .crdr-batch-heading h1,
+.portal .workspace-content[data-billing] .crdr-batch-page .crdr-batch-heading h1 {
+ font:700 26px/1.25 var(--portal-body, system-ui, sans-serif); letter-spacing:-.025em;
+}
+.crdr-batch-page a.btn { text-decoration:none; }

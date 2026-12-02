@@ -1,5 +1,5 @@
 export const portalSections = [
-  { label: 'Workspace', links: [{ label: 'Overview', to: '/', icon: 'overview' }] },
+  { label: 'Workspace', links: [{ label: 'Overview', to: '/', icon: 'overview' }, { label: 'Rate Management', to: '/rates', icon: 'template' }] },
   { label: 'Billing', links: [
     { label: 'Invoices', to: '/invoices', icon: 'invoice' },
     { label: 'AP Invoices', to: '/ap-invoices', icon: 'invoice' },

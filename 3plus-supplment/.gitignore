@@ -25,3 +25,7 @@ server/PortalGateway/obj/
 *.njsproj
 *.sln
 *.sw?
+
+# .NET build output (including test projects)
+**/bin/
+**/obj/

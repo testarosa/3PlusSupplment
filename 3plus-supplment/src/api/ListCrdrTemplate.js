@@ -23,6 +23,7 @@ const normalizeCrdrTemplateHeader = (header) => {
     agent: header.agent ?? header.Agent ?? null,
     agentName: header.agentName ?? header.AgentName ?? "",
     term: header.term ?? header.Term ?? 0,
+    isDefault: header.isDefault ?? header.IsDefault ?? false,
     profitShareMode: header.profitShareMode ?? header.ProfitShareMode ?? null,
     profitShareValue: header.profitShareValue ?? header.ProfitShareValue ?? null,
     details: Array.isArray(header.details)

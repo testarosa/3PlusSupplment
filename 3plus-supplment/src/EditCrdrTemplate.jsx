@@ -60,6 +60,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 		const source = template ?? templateFromState ?? {};
 		return {
 			headerId: source.headerId ?? headerIdFromState ?? null,
+            expectedVersion: source.expectedVersion ?? location?.state?.expectedVersion ?? null,
+            isDefault: source.isDefault ?? false,
 			userName: source.userName ?? "POM",
 			templateName:
 				source.templateName ?? source.name ?? source.Name ?? "",
@@ -148,6 +150,8 @@ function EditCrdrTemplate({ template, onCancel }) {
 		try {
 			const payload = {
 				headerId: form.headerId,
+                expectedVersion: form.expectedVersion,
+                isDefault: form.isDefault,
 				userName: String(form.userName || "").trim(),
 				name: String(form.templateName || "").trim(),
 				freightType: String(form.freightType || "").trim(),

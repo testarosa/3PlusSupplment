@@ -129,6 +129,11 @@ app.MapPost("/session/logout", async (HttpContext context) =>
 
 var routes = new (string Method, string Path)[]
 {
+    ("POST", "/RateManagement/Cards/Match"), ("GET", "/RateManagement/Cards/{id:int}/Templates"),
+    ("GET", "/RateManagement/Templates/{id:int}/Snapshot"), ("POST", "/RateManagement/Templates/Save"),
+    ("GET", "/RateManagement/Cards"), ("GET", "/RateManagement/Cards/{id:int}"),
+    ("GET", "/RateManagement/Cards/{id:int}/History"), ("POST", "/RateManagement/Cards/Save"),
+    ("POST", "/RateManagement/Cards/{id:int}/Publish"), ("POST", "/RateManagement/Cards/{id:int}/Archive"),
     ("POST", "/ApVendorMapping/Resolve"), ("POST", "/ApVendorMapping/{id:int}/Map"),
     ("POST", "/CrDrAgent/Resolve"), ("POST", "/CrDrAgent/{id:int}/Map"),
     ("GET", "/AgentCompany/SearchByName"), ("GET", "/BillingCode/GetBillingCode"),
@@ -179,6 +184,8 @@ async Task WriteAccountsPayable(HttpContext context, IHttpClientFactory clients)
 
 CrdrExtraction.Map(app);
 BillingAssistant.Map(app);
+BillingTemplateBatchChat.Map(app);
+RateWorkbookAi.Map(app);
 
 app.Run();
 
@@ -202,6 +209,18 @@ async Task ProxyBilling(HttpContext context, IHttpClientFactory clients, Uri? al
     using var request = alternateBackend is null
         ? CreateRequest(new HttpMethod(incoming.Method), path)
         : new HttpRequestMessage(new HttpMethod(incoming.Method), new Uri(alternateBackend, path));
+    if (incoming.Path.StartsWithSegments("/RateManagement") && HttpMethods.IsPost(incoming.Method))
+    {
+        var key = app.Configuration["RateManagement:WriteKey"];
+        var rateOperator = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(rateOperator))
+        {
+            await Results.Json(new { message = "Rate management writes are not configured." }, statusCode: 503).ExecuteAsync(context);
+            return;
+        }
+        request.Headers.Add("X-Rate-Write-Key", key);
+        request.Headers.Add("X-Rate-Operator", rateOperator);
+    }
     if (apEditor is not null)
     {
         request.Headers.Add("X-AP-Write-Key", apWriteKey!);

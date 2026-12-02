@@ -1,0 +1,4 @@
+const words=value=>String(value||'').toUpperCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).filter(Boolean)
+export function agentSearchTokens(query){return words(query)}
+export function matchingAgentCompanies(rows,query){const tokens=words(query),seen=new Set();return rows.filter(row=>{const id=Number(row.companyId),name=String(row.companyName||'');if(!Number.isInteger(id)||id<=0||!name.trim()||seen.has(id)||!tokens.every(token=>words(name).join(' ').includes(token)))return false;seen.add(id);return true})}
+export function resolveAgentChoice(text,choices){const value=String(text||'').trim();const n=value.match(/^(?:(?:option|select|choose|number)\s*)?(\d{1,2})[.)]?$/i);if(n)return choices[Number(n[1])-1]||null;const normalized=words(value).join(' ');const matches=choices.filter(c=>words(c.companyName).join(' ')===normalized);return matches.length===1?matches[0]:null}

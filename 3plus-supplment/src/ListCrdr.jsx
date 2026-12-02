@@ -118,6 +118,7 @@ function CrdrList({ userId }) {
       <BillingListHeader title="Credit / Debit Notes" description="Search credit and debit records."
         createPath="/crdr/create" createLabel="Create Note" createIcon={<ActionIcon name="add" />}>
         <Link className="btn outline billing-icon-action" to="/crdr/batch" title="Create CR/DR Batch" aria-label="Create CR/DR Batch"><ActionIcon name="copy" /></Link>
+        <Link className="btn outline billing-icon-action" to="/crdr/template-batch" title="Create template batch for multiple shipments" aria-label="Create CR/DR template batch"><ActionIcon name="templateBatch" /></Link>
       </BillingListHeader>
 
       <section className="panel filters-panel" aria-label="Search filters">

@@ -1,3 +1,4 @@
+import {getRateTemplateSnapshot} from './api/rateManagement'
 import { isCrdrProfitShare } from './crdrProfitShareFlag.js'
 import BillingUserFilter from './components/BillingUserFilter'
 import CrdrTemplateActionIcon from './components/CrdrTemplateActionIcon'
@@ -172,34 +173,14 @@ function ListCrdrTemplates() {
     setExpandedHeaderId((prev) => (String(prev) === String(headerId) ? null : headerId));
   };
 
-  const handleEditTemplate = (row) => {
-    if (!row) return;
-    const template = {
-      userName: row.userName ?? "POM",
-      templateName: row.name ?? row.templateName ?? "",
-      freightType: row.freightType ?? "",
-      agent: row.agent ?? 0,
-      agentName: row.agentName ?? "",
-      term: row.term ?? 0,
-      profitShareMode: row.profitShareMode ?? null,
-      profitShareValue: row.profitShareValue ?? null,
-      details: Array.isArray(row.details)
-        ? row.details.map((det) => ({
-            detailId: det?.detailId ?? null,
-            description: det?.description ?? "",
-            debit: det?.debit ?? 0,
-            credit: det?.credit ?? 0,
-            perContainer: det?.perContainer === true,
-            perHbl: det?.perHbl === true,
-            isProfitShare: isCrdrProfitShare(det),
-          }))
-        : [],
-    };
-
-    const headerId = row.headerId ?? null;
-    navigate(`/crdr-templates/edit/${headerId ?? ""}`, {
-      state: { template, headerId },
-    });
+  const handleEditTemplate = async (row) => {
+    if (!row?.headerId) return;
+    setLoading(true); setError(null);
+    try {
+      const snapshot = await getRateTemplateSnapshot(row.headerId);
+      navigate(`/crdr-templates/edit/${row.headerId}`, {state:{template:snapshot.template,headerId:row.headerId,expectedVersion:snapshot.version}});
+    } catch (err) { setError(err.response?.data?.message || err.message || 'Could not load template.'); }
+    finally { setLoading(false); }
   };
 
   const handleRemoveTemplate = async (row) => {

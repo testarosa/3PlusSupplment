@@ -46,7 +46,7 @@ const createDetailRow = (overrides = {}) => ({
   isProfitShare: isCrdrProfitShare(overrides),
 })
 
-function CreateCrdrTemplate({ template, onSave, onCancel }) {
+function CreateCrdrTemplate({ template, onSave, onCancel, saveHandler, requireAgent = false, preserveOperator = false, title = 'Create CR/DR template' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { user: currentUser } = useSelector(selectAuth)
@@ -203,7 +203,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       profitShareMode: form.profitShareMode || null,
       profitShareValue: form.profitShareMode ? Number(form.profitShareValue) : null,
       details: (form.details || []).map((d) => ({
-        detailId: d.detailId ?? d.id ?? null,
+        detailId: Number(d.detailId) > 0 ? Number(d.detailId) : undefined,
         description: (d.description || '').trim(),
         debit: toNumberOrZero(d.debit),
         credit: toNumberOrZero(d.credit),
@@ -220,7 +220,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
     setError(null)
 
     const currentOperator = String(currentUser?.userId ?? currentUser?.userName ?? '')
-    const userNameForApi = isCopy && copyOperatorMode === 'other' ? copyOperator.trim() : currentOperator
+    const userNameForApi = preserveOperator && activeTemplate?.userName ? String(activeTemplate.userName).trim() : isCopy && copyOperatorMode === 'other' ? copyOperator.trim() : currentOperator
     if (!userNameForApi) {
       setError('Select an operator for this template.')
       return
@@ -230,6 +230,9 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       return
     }
 
+    if (requireAgent && (!(normalizedPayload.agent > 0) || !normalizedPayload.agentName)) {
+      setError('Search and select a PLUS agent before saving the rate template.'); return
+    }
     const profitIssue = getCrdrTemplateProfitShareIssue({ ...form, details: form.details })
     if (profitIssue) { setError(profitIssue); return }
     setSaving(true)
@@ -243,6 +246,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
       }
       const apiPayload = {
         headerId: normalizedPayload.headerId ?? undefined,
+        expectedVersion: activeTemplate?.expectedVersion ?? location?.state?.expectedVersion,
         userName: operator,
         name: normalizedPayload.name,
         freightType: normalizedPayload.freightType,
@@ -273,7 +277,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
         (modeFromState && modeFromState === 'edit') || apiPayload.headerId
       )
 
-      const response = shouldUpdate
+      const response = saveHandler ? await saveHandler(apiPayload) : shouldUpdate
         ? await updateCrdrTemplate(apiPayload)
         : await insertCrdrTemplate(apiPayload)
       if (response?.success === false) {
@@ -304,7 +308,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel }) {
   return (
     <div className="template-builder-page crdr-template-builder crdr-template-workspace crdr-template-create">
       <button type="button" className="template-back" onClick={cancel}>← Back to templates</button>
-      <CrdrTemplateHeading title="Create CR/DR template" subtitle="Set the agent and default charge lines." />
+      <CrdrTemplateHeading title={title} subtitle="Set the agent and default charge lines." />
 
       <section className="panel crdr-header-panel">
         <h3 style={{ marginTop: 0 }}>Template details</h3>
