@@ -18,7 +18,7 @@ One master container may be allocated to several houses, but a house can allocat
 
 ## API and saves
 
-The new PlusWebApi controller is `Controllers/OceanInboundWorkspaceController.cs`; schema/contracts are in `Contracts/OceanInbound`, and loading/binding/validation are in `Services/OceanInboundDocuments.cs` in `D:/3Plus/PlusWebApi`.
+The new PlusWebApi controller is `Controllers/OceanInboundWorkspaceController.cs`; schema/contracts are in `Contracts/OceanInbound`, and loading/binding/validation are in `Services/OceanInboundDocuments.cs` in `server/PlusWebApi`.
 
 - `GET /api/ocean-inbound/schema`
 - `GET /api/ocean-inbound/companies?search=...`

@@ -1,0 +1,167 @@
+@PlusWebApi_HostAddress = http://localhost:5164
+
+GET {{PlusWebApi_HostAddress}}/health/database
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/ocean-import/masters?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/ocean-import/masters/1
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/ocean-import/masters/1/houses?page=1&pageSize=25
+Accept: application/json
+
+###
+
+POST {{PlusWebApi_HostAddress}}/api/ocean-import/masters
+Content-Type: application/json
+
+{
+  "masterBillNumber": "MBL-EXAMPLE",
+  "referenceNumber": "REF-EXAMPLE",
+  "eta": "2026-10-15T09:00:00",
+  "etd": "2026-09-30T09:00:00",
+  "vessel": "EXAMPLE VESSEL",
+  "voyage": "V001",
+  "loadingPort": "LOS ANGELES",
+  "dischargePort": "LONG BEACH",
+  "branch": "LAX"
+}
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/ocean-export/masters?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/ocean-export/masters/1
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/ocean-export/masters/1/houses?page=1&pageSize=25
+Accept: application/json
+
+###
+
+POST {{PlusWebApi_HostAddress}}/api/ocean-export/masters
+Content-Type: application/json
+
+{
+  "masterBillNumber": "MBL-EXAMPLE",
+  "referenceNumber": "REF-EXAMPLE",
+  "bookingNumber": "BOOKING-EXAMPLE",
+  "eta": "2026-10-15T09:00:00",
+  "etd": "2026-09-30T09:00:00",
+  "vessel": "EXAMPLE VESSEL",
+  "voyage": "V001",
+  "loadingPort": "LOS ANGELES",
+  "dischargePort": "SHANGHAI",
+  "branch": "LAX"
+}
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/air-import/masters?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/air-export/masters?page=1&pageSize=25
+Accept: application/json
+
+###
+
+POST {{PlusWebApi_HostAddress}}/api/air-import/masters
+Content-Type: application/json
+
+{
+  "referenceNumber": "AI-EXAMPLE",
+  "masterAirWaybillNumber": "123456789012",
+  "flightNumber": "AB123",
+  "eta": "2026-10-02T09:00:00",
+  "etd": "2026-09-30T09:00:00",
+  "loadingPortCode": "LAX",
+  "dischargePortCode": "NRT",
+  "branch": "LAX"
+}
+
+###
+
+POST {{PlusWebApi_HostAddress}}/api/air-export/masters
+Content-Type: application/json
+
+{
+  "referenceNumber": "AO-EXAMPLE",
+  "masterAirWaybillNumber": "123456789012",
+  "flightNumber": "AB456",
+  "eta": "2026-10-02T09:00:00",
+  "etd": "2026-09-30T09:00:00",
+  "loadingPortCode": "LAX",
+  "dischargePortCode": "NRT",
+  "branch": "LAX"
+}
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/accounts-receivable/invoices?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/accounts-receivable/invoices/1
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/accounts-receivable/invoices/1/lines?page=1&pageSize=25
+Accept: application/json
+
+###
+
+POST {{PlusWebApi_HostAddress}}/api/accounts-receivable/invoices
+Content-Type: application/json
+
+{
+  "billToCompanyId": 1,
+  "shipToCompanyId": 1,
+  "invoiceNumber": "AR-EXAMPLE",
+  "invoiceDate": "2026-09-29T09:00:00",
+  "postDate": "2026-09-29T09:00:00",
+  "dueDate": "2026-10-29T09:00:00",
+  "invoiceAmount": 1000,
+  "paidAmount": 0,
+  "currency": "USD",
+  "terms": 30,
+  "operator": "API"
+}
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/accounts-payable/invoices?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/accounts-payable/invoices/1/lines?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/credit-debit-memos/memos?page=1&pageSize=25
+Accept: application/json
+
+###
+
+GET {{PlusWebApi_HostAddress}}/api/credit-debit-memos/memos/1/lines?page=1&pageSize=25
+Accept: application/json
+
+###

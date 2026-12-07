@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.pubxml
+*.pfx
+*.p12
+.env
+.env.*
+appsettings.*.json
+!appsettings.Example.json
