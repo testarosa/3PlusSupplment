@@ -24,3 +24,11 @@ test('refresh replaces a prior result without including it in its own base, incl
  assert.equal(saved.details.at(-1).fDebit,50)
  assert.equal(input.at(-1).debit,1)
 })
+
+test('fallback remains one final calculation row when updated repeatedly',async()=>{
+ const {placeCrdrProfitShareCalculation:place}=await import('../src/crdrProfitShareCalculator.js')
+ const base=[{description:'Freight',debit:0,credit:300,isProfitShare:true}]
+ const first=place(base,{mode:'percent',value:25},{debit:75,credit:0})
+ const second=place(first,{mode:'fixed',value:-40},{debit:0,credit:40})
+ assert.equal(second.length,2);assert.equal(second.at(-1).credit,40);assert.equal(second.at(-1).description,'Profit share')
+})

@@ -16,6 +16,7 @@ export function copyCrdrTemplate(source) {
       perContainer: line.perContainer === true,
             perHbl: line.perHbl === true,
       isProfitShare: isCrdrProfitShare(line),
+      isProfitShareDestination: line.isProfitShareDestination === true,
     })),
   }
 }

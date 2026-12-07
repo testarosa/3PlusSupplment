@@ -25,3 +25,16 @@ test('requires checked lines and valid saved settings',()=>{
  assert.ok(issue({...template,profitShareValue:101}))
  assert.ok(issue({...template,profitShareMode:'fixed',profitShareValue:0}))
 })
+
+test('designated row receives the amount in place, stays flat and is excluded from its own base',()=>{
+ const source={...template,details:[{description:'Freight',credit:300,debit:100,isProfitShare:true,perHbl:true},{description:'Commission',debit:999,credit:9999,isProfitShare:true,isProfitShareDestination:true,perContainer:true},{description:'Other',debit:20,credit:0}]}
+ const lines=populate(source,3,2)
+ assert.equal(lines.length,3);assert.equal(lines[1].description,'Commission');assert.equal(lines[1].debit,100);assert.equal(lines[1].credit,0)
+ assert.equal(lines[1].perContainer,false);assert.equal(lines[1].perHbl,false)
+ assert.equal(refresh(lines,3,3)[1].debit,150)
+ assert.equal(source.details[1].debit,999)
+ assert.equal(copyCrdrTemplate(source).details[1].isProfitShareDestination,true)
+ const fixed=populate({...source,profitShareMode:'fixed',profitShareValue:-75},3,2)
+ assert.equal(fixed[1].credit,75);assert.equal(fixed[1].debit,0)
+ assert.ok(issue({...source,details:source.details.map(d=>({...d,isProfitShareDestination:true}))}))
+})

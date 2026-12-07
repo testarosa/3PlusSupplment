@@ -118,3 +118,53 @@
 .billing-chat-next-action strong{color:#174e3c}
 
 .billing-chat-panel .assistant p strong{font-weight:750;color:#174e3c}
+
+.billing-chat-charge-review{border-top:1px solid #dfe5de;margin-top:12px;padding-top:12px;white-space:normal}
+.billing-chat-charge-review ol{list-style:none;padding:0;margin:10px 0}
+.billing-chat-charge-review li{padding:9px 0;border-bottom:1px solid #dfe5de;font-size:12px}
+.billing-chat-charge-review li>strong,.billing-chat-charge-review li>span,.billing-chat-charge-review li>small{display:block}
+.billing-chat-charge-review li>small{color:#63736a;font-size:11px;margin-top:3px}
+
+.billing-chat-panel .billing-chat-change-highlight{background:#fff0bd;border-radius:6px;box-shadow:inset 3px 0 #c28514;padding:8px 10px;transition:background-color .4s ease}
+.billing-chat-panel .billing-chat-note-amount.billing-chat-change-highlight{padding:3px 7px}
+.billing-chat-change-notice{color:#73520c;font-size:12px;margin:8px 0!important}
+@media(prefers-reduced-motion:reduce){.billing-chat-panel .billing-chat-change-highlight{transition:none}}
+
+.billing-chat-review-arrival{border-top:3px solid #c28514;background:#fff8df;padding:12px;border-radius:7px}
+.billing-chat-arrival-label{display:block;font-size:12px;font-weight:700;color:#73520c;margin-bottom:8px}
+
+.billing-ap-batch-chat .billing-chat-messages{max-height:none;flex:1;min-height:90px}
+.billing-ap-batch-chat .billing-chat-note-results button{border:0;background:none;padding:0;text-align:left;font-weight:650;color:#205341}
+.billing-ap-batch-chat .billing-chat-note-results button[aria-pressed=true]{text-decoration:underline;text-underline-offset:3px}
+.billing-ap-batch-chat .billing-chat-charge-review .billing-chat-shipment{padding:10px 0 0;margin-top:10px}
+.billing-ap-batch-chat .billing-chat-compose>div{justify-content:space-between}
+
+.billing-chat-file-compose textarea{border-style:dashed}
+.billing-chat-file-compose.is-file-dragging textarea{border:2px dashed #215a8a;background:#edf5fc;outline:3px solid #dbeafa}
+.billing-chat-file-compose.is-file-dragging>small{color:#215a8a;font-weight:600}
+.billing-ap-batch-chat .billing-chat-file-compose>div{justify-content:flex-end}
+
+.billing-unified-choices{display:grid;gap:8px;margin:16px 0}.billing-unified-choices button{text-align:left;padding:12px}.billing-chat-toolbar>strong{flex:1;font-size:12px}
+
+.billing-chat-panel .billing-chat-activity{border-left:2px solid #8eb4d0;background:#f3f7fa;font-size:12px;color:#425969}
+
+.billing-chat-messages .billing-chat-message{animation:billing-chat-reply-in .2s ease-out both}
+@keyframes billing-chat-reply-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.billing-chat-messages .billing-chat-message{animation:none}}
+
+.billing-chat-typing-status{display:flex;flex:0 0 auto;align-items:center;gap:10px;min-height:45px;padding:9px 16px;background:#f2f6f3;border-top:1px solid #dce5df}
+.billing-chat-typing-status>div{display:flex;flex-direction:column;min-width:0}
+.billing-chat-typing-status strong{font-size:12px;font-weight:600;color:#285542}
+.billing-chat-typing-status small{font-size:11px;color:#607469;line-height:1.4;overflow-wrap:anywhere}
+
+.billing-chat-inline-typing:empty{display:none}
+.billing-chat-inline-typing .billing-chat-typing-status{margin:0 12px 10px 0;padding:8px 12px;background:transparent;border:0;min-height:36px}
+
+.billing-chat-blockers{border-left:3px solid #bd7936;background:#fff8ec}.billing-chat-blockers section{padding:10px 0;border-bottom:1px solid #ebdcc5}.billing-chat-blockers section:last-child{border:0}
+
+.billing-chat-panel .billing-chat-blockers,
+.billing-chat-panel .billing-chat-warning{color:#854600;background:#fff4df;border-left:3px solid #c47712}
+.billing-chat-panel .billing-chat-warning{padding:8px 10px;border-radius:5px}
+.billing-chat-panel .billing-chat-blockers strong,
+.billing-chat-panel .billing-chat-warning strong,
+.billing-chat-panel .billing-chat-note-results .billing-chat-warning{color:#854600}

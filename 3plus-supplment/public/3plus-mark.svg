@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-label="3PLUS">
+<rect width="32" height="32" rx="5" fill="#215A8A"/>
+<path d="M8 8H17L21 12L17 16L21 20L17 24H8" stroke="#FFFEFA" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M12 16H17" stroke="#FFFEFA" stroke-width="3"/>
+<path d="M25 5V11M22 8H28" stroke="#FFAB70" stroke-width="2"/>
+</svg>

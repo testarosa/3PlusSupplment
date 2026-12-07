@@ -13,7 +13,7 @@ test('copies reusable settings and rates without existing record identities or d
   assert.equal(copy.agent, 34)
   assert.equal(copy.term, 30)
   assert.equal(copy.freightType, 'OI')
-  assert.deepEqual(copy.details, [{description:'Freight',debit:100,credit:5,perContainer:true,perHbl:false,isProfitShare:false}])
+  assert.deepEqual(copy.details, [{description:'Freight',debit:100,credit:5,perContainer:true,perHbl:false,isProfitShare:false,isProfitShareDestination:false}])
   copy.details[0].debit = 200
   assert.equal(source.details[0].debit, 100)
 })

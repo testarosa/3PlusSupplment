@@ -2,7 +2,7 @@ import { getCrdrChargeAmounts } from './crdrContainerCharges.js'
 import { isCrdrProfitShare } from './crdrProfitShareFlag.js'
 
 export function calculateCrdrProfitShare(items, mode, value, containers, hbls) {
-  const selected = items.filter((line) => !line.profitShareCalculation && isCrdrProfitShare(line))
+  const selected = items.filter((line) => !line.profitShareCalculation && !line.isProfitShareDestination && isCrdrProfitShare(line))
   if (!selected.length) return { issue: 'Check Profit share on at least one charge line.' }
   if (String(value).trim() === '' || !Number.isFinite(Number(value))) return { issue: 'Enter a valid profit-share value.' }
   const number = Number(value)
@@ -29,4 +29,13 @@ export function refreshCrdrProfitShareCalculations(items, containers, hbls) {
     return {...line, debit, credit}
   })
   return changed ? updated : items
+}
+
+export function placeCrdrProfitShareCalculation(items,calculation,result){
+ if(items.filter(line=>line.isProfitShareDestination).length>1)throw Error('Select only one profit-share destination row.')
+ const destination=items.find(line=>line.isProfitShareDestination)
+ const previous=items.find(line=>line.profitShareCalculation)
+ const lines=items.filter(line=>!line.profitShareCalculation||line===destination)
+ const output={...(destination||previous||{}),description:destination?.description?.trim()||'Profit share',debit:result.debit,credit:result.credit,perContainer:false,perHbl:false,isProfitShare:true,profitShareCalculation:calculation}
+ return destination?lines.map(line=>line===destination?output:line):[...lines,output]
 }

@@ -21,8 +21,8 @@ export function getBatchChatStep({agent,template,shipments=[],datesConfirmed=fal
  const unresolved=shipments.find(s=>!s.match||!s.options?.length)
  if(unresolved)return {number:3,title:'Check shipment',prompt:`I could not find a usable B/L for ${unresolved.query}. Type the corrected reference, or ask me to remove it from the batch.`,placeholder:'Correct the shipment reference…'}
  const shipment=shipments.find(s=>!s.selectedId)
- if(shipment)return {number:4,title:'Select B/L',prompt:`Which B/L should I use for shipment ${shipment.match.reference}? Tap one below or type its number.`,shipment,placeholder:'Reply with the B/L option number…'}
- if(!datesConfirmed)return {number:5,title:'Confirm dates',prompt:'Should I use these dates? You can change them below, or tell me the dates you want.',placeholder:'Tell me any date changes…'}
+ if(shipment)return {number:4,title:'Select B/L',prompt:`Which B/L should I use for shipment ${shipment.match.reference}? Reply with its number or exact B/L.`,shipment,placeholder:'Reply with the B/L option number…'}
+ if(!datesConfirmed)return {number:5,title:'Confirm dates',prompt:'Should I use these dates? Tell me any date changes in chat before confirming.',placeholder:'Tell me any date changes…'}
  return {number:6,title:rows?'Review and save':'Prepare notes',prompt:rows?'Your notes are prepared. Type “review” to check them or “save” to save them.':'We have everything we need. Shall I prepare the notes? Just say “yes” and I’ll prepare them.',placeholder:'Ask a question or request a change…'}
 }
 

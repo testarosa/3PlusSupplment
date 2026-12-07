@@ -62,3 +62,90 @@ test('reprints saved terms, agent address and the individual bill attached to ea
   assert.equal(report.agent, 'Saved Agent')
   assert.deepEqual(report.address, ['Saved street'])
 })
+
+test('print layout keeps a clear balance and always shows revenue/cost columns, including zero amounts',()=>{
+ const report=buildCrdrPrintReport({...header,fCrDbNo:'TEST-DESIGN'},payload,{agent:'Test Agent'})
+ const html=renderCrdrPrintReport(report)
+ assert.match(html,/Net balance/);assert.match(html,/Document details/);assert.match(html,/Shipment details/)
+ assert.match(html,/<th class="num">Revenue<\/th>/);assert.match(html,/<th class="num">Cost<\/th>/)
+ const withRevenue=renderCrdrPrintReport({...report,lines:report.lines.map(line=>({...line,revenue:100,cost:50}))})
+ assert.match(withRevenue,/<th class="num">Revenue<\/th>/);assert.match(withRevenue,/<td class="num">100.00<\/td>/)
+})
+
+const atlIssuer = { name: '3PLUS ATLANTA & COMPANY', address: '100 Branch Street\r\nAtlanta, GA 30301', phone: '404-555-0100', fax: '404-555-0101', email: 'atl@example.com', branch: 'ATL' }
+
+test('new confirmed notes use the saving user branch issuer throughout the printout', () => {
+  const saved = getConfirmedCrdrHeader({ success: true, data: {
+    getCrdrDto: { fCrDbNo: 'CRDR-ATL' }, printIssuer: atlIssuer,
+  } })
+  const report = buildCrdrPrintReport(saved, payload)
+  assert.equal(report.issuer.name, atlIssuer.name)
+  assert.deepEqual(report.issuer.address, ['100 Branch Street', 'Atlanta, GA 30301'])
+  const html = renderCrdrPrintReport(report)
+  for (const expected of ['3PLUS ATLANTA &amp; COMPANY', '100 Branch Street', 'Atlanta, GA 30301', 'TEL: 404-555-0100', 'FAX: 404-555-0101', 'EMAIL: atl@example.com', 'Due to 3PLUS ATLANTA &amp; COMPANY']) assert.ok(html.includes(expected), expected)
+  assert.doesNotMatch(html, /TORRANCE|310-846|19750 S/)
+})
+
+test('saved-note reprints receive the creator branch rather than the viewing user branch', () => {
+  const report = buildSavedCrdrPrintReport({
+    memo: { memoNumber: 'CRDR-REPRINT', sourceTable: 'T_OIHMAIN', sourceId: 10, total: -25 },
+    lines: [{ fStbname: 'T_OIHMAIN', fStbid: 10, fCredit: 25 }],
+    printIssuer: atlIssuer,
+  })
+  assert.equal(report.issuer.email, 'atl@example.com')
+  assert.match(renderCrdrPrintReport(report), /3PLUS ATLANTA &amp; COMPANY/)
+})
+
+test('missing branch data never substitutes the sample Los Angeles contact information', () => {
+  const report = buildCrdrPrintReport({ fCrDbNo: 'CRDR-LEGACY' }, payload)
+  assert.deepEqual(report.issuer.address, [])
+  assert.equal(report.issuer.contact, '')
+  assert.equal(report.issuer.email, '')
+  assert.doesNotMatch(renderCrdrPrintReport(report), /TORRANCE|310-846|19750 S|EMAIL:/)
+})
+
+test('confirmed save agent data overrides the original shipment agent and includes contacts', () => {
+  const saved = getConfirmedCrdrHeader({ success: true, data: {
+    getCrdrDto: { fCrDbNo: 'CRDR-CONTACT', fAgent: 88 },
+    printAgent: { fId: 88, fSname: 'Selected Agent', fAddr: 'First street\r\nSuite 2', fCity: 'Seoul',
+      fContact: 'Contact <Name>', fEmail: 'agent@example.com', fPhone: '070-1234', fFax: '070-5678' },
+  } })
+  const report = buildCrdrPrintReport(saved, payload)
+  assert.deepEqual(report.address, ['First street', 'Suite 2', 'Seoul'])
+  assert.deepEqual(report.contacts, ['ATTN: Contact <Name>', 'agent@example.com', 'TEL: 070-1234  FAX: 070-5678'])
+  const html = renderCrdrPrintReport(report)
+  for(const expected of ['First street', 'Suite 2', 'ATTN: Contact &lt;Name&gt;', 'agent@example.com', 'TEL: 070-1234', 'FAX: 070-5678']) assert.ok(html.includes(expected))
+  assert.doesNotMatch(html, /Other agent address|<Name>/)
+})
+
+test('reprints include the saved agent contacts, and never use contacts from a different agent', () => {
+  const report = buildSavedCrdrPrintReport({
+    memo: { memoNumber: 'CONTACT-REPRINT', sourceTable: 'T_OIHMAIN', sourceId: 10, agentCompanyId: 88, total: 0 },
+    agent: { fId: 88, fSname: 'Agent', fAddr: 'Street', fContact: 'Person', fEmail: 'person@example.com', fPhone: '123' }, lines: [],
+  })
+  assert.deepEqual(report.contacts, ['ATTN: Person', 'person@example.com', 'TEL: 123'])
+  const other = buildCrdrPrintReport({ ...header, fCrDbNo: 'MISMATCH' }, { ...payload,
+    tCompany: { ...payload.tCompany, fContact: 'Wrong person', fEmail: 'wrong@example.com' } })
+  assert.deepEqual(other.contacts, [])
+  assert.doesNotMatch(renderCrdrPrintReport(other), /Wrong person|wrong@example.com/)
+})
+
+test('new notes print resolved remarks after the balance and escape markup', () => {
+  const saved = getConfirmedCrdrHeader({ success: true, data: {
+    getCrdrDto: { fCrDbNo: 'CRDR-REMARK' }, printRemarks: 'Branch payment instructions\nAccount <123> & bank',
+  } })
+  const report = buildCrdrPrintReport(saved, payload)
+  assert.equal(report.remarks, 'Branch payment instructions\nAccount <123> & bank')
+  const html = renderCrdrPrintReport(report)
+  assert.ok(html.indexOf('class="remarks"') > html.indexOf('class="settlement"'))
+  assert.ok(html.indexOf('class="remarks"') < html.indexOf('class="footer"'))
+  assert.match(html, /Account &lt;123&gt; &amp; bank/)
+})
+
+test('saved-note reprints use backend-resolved company fallback and omit empty remarks', () => {
+  const data = { memo: { memoNumber: 'CRDR-FALLBACK', sourceTable: 'T_OIHMAIN', sourceId: 10, total: 0 }, lines: [], printRemarks: 'Global CRDR instructions' }
+  assert.match(renderCrdrPrintReport(buildSavedCrdrPrintReport(data)), /Global CRDR instructions/)
+  for (const printRemarks of [null, undefined, '', '  \r\n  ']) {
+    assert.doesNotMatch(renderCrdrPrintReport(buildSavedCrdrPrintReport({ ...data, printRemarks })), /<section class="remarks">/)
+  }
+})

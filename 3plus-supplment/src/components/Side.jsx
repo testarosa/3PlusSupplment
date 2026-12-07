@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { PortalIcon } from './PortalNav'
 
+const OceanInbound = lazy(() => import('../OceanInbound'))
 const RateManagement = lazy(() => import('../RateManagement'))
 const BillingAssistantReview = lazy(() => import('../BillingAssistantReview'))
 const ListInvoiceTemplate = lazy(() => import('../ListInvoiceTemplate'))
@@ -23,6 +24,7 @@ const EditInvoice = lazy(() => import('../EditInvoice'))
 const EditCrdr = lazy(() => import('../EditCrdr'))
 
 const modules = [
+  { title: 'Ocean Inbound', icon: 'shipment', path: '/ocean-inbound', createPath: '/ocean-inbound/new', description: 'Manage master bills, their house bills, containers, cargo and shipment charges.', action: 'New master B/L' },
   { title: 'Invoices', icon: 'invoice', path: '/invoices', description: 'Find invoices and prepare freight charges for billing.', action: 'New invoice' },
   { title: 'AP Invoices', icon: 'invoice', path: '/ap-invoices', description: 'Find vendor invoice drafts or prepare an invoice against a shipment.', action: 'Prepare AP invoice' },
   { title: 'Credit / Debit Notes', icon: 'notes', path: '/crdr', description: 'Review adjustments and prepare credit or debit charges.', action: 'New credit / debit note' },
@@ -65,6 +67,8 @@ function Side({ location, navigate, EditWrapper }) {
     <Suspense fallback={<div className="portal-message" role="status">Loading workspace...</div>}>
       <Routes location={location}>
         <Route path="/" element={<Overview />} />
+        <Route path="/ocean-inbound" element={<OceanInbound />} />
+        <Route path="/ocean-inbound/:id" element={<OceanInbound />} />
         <Route path="/rates" element={<RateManagement />} />
         <Route path="/invoices" element={<ListInvoice />} />
         <Route path="/invoices/create" element={<CreateInvoice />} />

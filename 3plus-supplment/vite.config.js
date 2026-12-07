@@ -37,6 +37,11 @@ export default defineConfig(({ mode }) => ({
     host: "192.168.20.151",
     port: 5173,
     proxy: {
+      "/ap-backend/api/ocean-inbound": {
+        target: "http://127.0.0.1:5164", changeOrigin: true,
+        bypass: (req) => req.method === "GET" && isLocalRequest(req) ? undefined : false,
+        rewrite: (path) => path.replace(/^\/ap-backend/, ""),
+      },
       "^/ap-backend/api/(?:accounts-payable/(?:invoices(?:/\\d+(?:/(?:lines|edit))?)?|vendors|billing-codes)|air-import/shipment-by-reference|ocean-import/resolve-shipment|credit-debit-memos/memos(?:/\\d+/print-data)?|billing-users|accounts-receivable/invoices)(?:\\?|$)": {
         target: "http://127.0.0.1:5164",
         changeOrigin: true,

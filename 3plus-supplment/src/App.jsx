@@ -13,8 +13,7 @@ import './Billing.css'
 function Brand() {
   return (
     <div className="portal-brand">
-      <img src="/orange-3.svg" alt="" width="36" height="36" />
-      <div><strong>3Plus</strong><span>Forwarding</span></div>
+      <div className="portal-wordmark"><strong aria-label="3PLUS"><span className="portal-brand-three">3</span><span className="portal-brand-name">PLUS</span></strong><span className="portal-brand-subtitle" aria-label="Logistic System">{Array.from("LOGISTIC SYSTEM").map((letter,index)=><span aria-hidden="true" key={index}>{letter===' '?'\u00a0':letter}</span>)}</span></div>
     </div>
   )
 }
@@ -32,8 +31,8 @@ function App() {
         <div className="sign-in-content">
           <Brand />
           <div className="sign-in-form">
-            <h1>Employee portal</h1>
-            <p>Use your 3Plus account to access the billing workspace.</p>
+            <h1>Sign in</h1>
+            <p>Manage your shipments, operations, and billing in one place.</p>
             <Login onSuccess={() => setLoggedIn(true)} />
           </div>
           <p className="sign-in-help">Need access? Contact your operations team.</p>
@@ -61,7 +60,7 @@ function App() {
   return (
     <div className="portal">
       <aside className={`portal-sidebar${menuOpen ? ' is-open' : ''}`}>
-        <NavLink className="portal-brand-link" to="/" onClick={() => setMenuOpen(false)} aria-label="3Plus overview">
+        <NavLink className="portal-brand-link" to="/" onClick={() => setMenuOpen(false)} aria-label="3PLUS Logistic System overview">
           <Brand />
         </NavLink>
         <nav id="portal-navigation" aria-label="Main navigation">
@@ -87,7 +86,7 @@ function App() {
             <PortalIcon name={menuOpen ? 'close' : 'menu'} /><span>Menu</span>
           </button>
           <div className="portal-breadcrumb">
-            <span>Billing workspace</span>
+            <span>{activeSection?.to==='/ocean-inbound'?'Shipment workspace':'Billing workspace'}</span>
             <span aria-hidden="true">/</span>
             <strong>{activeSection?.label ?? 'Page not found'}</strong>
             {action && <><span aria-hidden="true">/</span><strong>{action}</strong></>}

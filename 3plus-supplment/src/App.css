@@ -18,16 +18,17 @@
 .portal, .sign-in-screen { font-family: var(--portal-font); color: var(--portal-ink); }
 :is(.portal, .sign-in-screen) :focus-visible { outline: 2px solid var(--portal-accent); outline-offset: 3px; }
 
-.portal-brand { display: flex; align-items: center; gap: .65rem; line-height: 1; }
+.portal-brand { display: flex; align-items: center; gap: .75rem; line-height: 1; }
 .portal-brand img { flex: 0 0 auto; }
-.portal-brand strong { display: block; font-family: var(--portal-display); font-size: 1.85rem; letter-spacing: .015em; }
-.portal-brand span { display: block; margin-top: .22rem; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; }
+.portal-brand strong { display: flex; align-items: baseline; gap: 1px; font-family: var(--portal-font); font-size: 2rem; font-weight: 700; letter-spacing: -.04em; line-height: 1.05; }
+.portal-wordmark { display: inline-grid; justify-items: start; }
+.portal-brand > div > span { display: block; margin-left: 4px; margin-top: .4rem; font-size: .55rem; line-height: 1.3; font-weight: 500; text-transform: uppercase; letter-spacing: .07em; white-space: nowrap; color: var(--portal-muted); }
 
 .sign-in-screen { min-height: 100svh; display: grid; grid-template-columns: minmax(360px, .78fr) minmax(0, 1.22fr); background: var(--portal-paper); }
 .sign-in-content { display: grid; grid-template-rows: auto 1fr auto; gap: 2.5rem; padding: clamp(1.6rem, 5vw, 5.5rem); }
 .sign-in-content .portal-brand { align-self: start; }
 .sign-in-form { align-self: center; max-width: 420px; animation: portal-enter .4s ease-out both; }
-.sign-in-form h1 { font: 700 clamp(3.6rem, 6vw, 5.75rem)/.95 var(--portal-display); margin: 0 0 1rem; letter-spacing: -.015em; }
+.sign-in-form h1 { font: 700 clamp(2.5rem, 4vw, 3.5rem)/1.05 var(--portal-display); margin: 0 0 .75rem; letter-spacing: -.015em; }
 .sign-in-form > p { color: var(--portal-muted); margin: 0 0 1.85rem; max-width: 32ch; }
 .sign-in-help { margin: 0; font-size: .875rem; color: var(--portal-muted); }
 .sign-in-photo {
@@ -203,3 +204,12 @@
 @media (prefers-reduced-motion: reduce) {
   .portal *, .portal *::before, .portal *::after, .sign-in-screen * { animation-duration: .01ms; transition-duration: .01ms; }
 }
+
+.portal-brand-three{color:#215A8A}
+.portal-brand-name{color:#C65B22}
+.portal-sidebar .portal-wordmark>span{color:#b9c7bd}
+.portal-sidebar .portal-brand-three{color:#8DC2EE}
+.portal-sidebar .portal-brand-name{color:#FFAB70}
+.sign-in-content .portal-brand strong{font-size:2.5rem}
+
+.portal-brand > div > .portal-brand-subtitle{display:flex;justify-content:space-between;width:0;min-width:100%;margin-left:0;padding-left:4px;letter-spacing:0;box-sizing:border-box}

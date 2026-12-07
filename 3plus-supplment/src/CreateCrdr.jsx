@@ -1,5 +1,5 @@
 import {populateCrdrTemplateCharges} from './crdrTemplateProfitShare'
-import { calculateCrdrProfitShare, refreshCrdrProfitShareCalculations } from './crdrProfitShareCalculator'
+import { calculateCrdrProfitShare, placeCrdrProfitShareCalculation, refreshCrdrProfitShareCalculations } from './crdrProfitShareCalculator'
 import { isCrdrProfitShare } from './crdrProfitShareFlag.js'
 import CrdrAgentMappingDialog from './components/CrdrAgentMappingDialog'
 import {useCrdrReconciliationPrompt} from './useCrdrReconciliationPrompt'
@@ -52,6 +52,7 @@ const createLine = (overrides = {}) => ({
 	perContainer: overrides.perContainer === true,
     perHbl: overrides.perHbl === true,
     isProfitShare: isCrdrProfitShare(overrides),
+    isProfitShareDestination: overrides.isProfitShareDestination === true,
     profitShareCalculation: overrides.profitShareCalculation ?? null,
 });
 
@@ -189,6 +190,7 @@ function CreateCrdr({ initialData = {}, title = "Create CRDR", onCancel = null, 
 					perContainer: row.perContainer,
                     perHbl: row.perHbl,
                     isProfitShare: isCrdrProfitShare(row),
+                    isProfitShareDestination: row.isProfitShareDestination === true,
                     profitShareCalculation: row.profitShareCalculation,
 				})
 			);
@@ -401,8 +403,8 @@ function CreateCrdr({ initialData = {}, title = "Create CRDR", onCancel = null, 
 	const containerCount = containerCounts.selected;
     const hblCount = getCrdrHblCount(isOceanShipment ? refPayload : null, hasShipment ? selectedBL : "");
 	const itemAmount = (item) => getCrdrChargeAmounts(item, containerCount, hblCount).net;
-	const [profitShareMode, setProfitShareMode] = useState('percent');
-    const [profitShareValue, setProfitShareValue] = useState('');
+	const [profitShareMode, setProfitShareMode] = useState(()=>initialData.items?.find(line=>line.profitShareCalculation)?.profitShareCalculation.mode||'percent');
+    const [profitShareValue, setProfitShareValue] = useState(()=>initialData.items?.find(line=>line.profitShareCalculation)?.profitShareCalculation.value??'');
     const profitSharePreview = calculateCrdrProfitShare(items, profitShareMode, profitShareValue, containerCount, hblCount);
     const appliedProfitShare = items.find((line) => line.profitShareCalculation);
     const appliedProfitShareIssue = appliedProfitShare ? calculateCrdrProfitShare(items, appliedProfitShare.profitShareCalculation.mode, appliedProfitShare.profitShareCalculation.value, containerCount, hblCount).issue : '';
@@ -411,9 +413,7 @@ function CreateCrdr({ initialData = {}, title = "Create CRDR", onCancel = null, 
     }, [items, containerCount, hblCount]);
     const applyProfitShare = () => {
       if (profitSharePreview.issue || !profitSharePreview.amount || saveLoading) return;
-      const line = createLine({ id: appliedProfitShare?.id, description: 'Profit share', isProfitShare: true, debit: profitSharePreview.debit, credit: profitSharePreview.credit,
-        profitShareCalculation: { mode: profitShareMode, value: Number(profitShareValue) } });
-      setItems((current) => [...current.filter((row) => !row.profitShareCalculation), line]);
+      setItems(current=>placeCrdrProfitShareCalculation(current,{mode:profitShareMode,value:Number(profitShareValue)},profitSharePreview).map(line=>line.id?line:createLine(line)));
     };
     const subtotal = items.reduce((sum, item) => sum + itemAmount(item), 0);
 	const settlement = getCrdrSettlement(preparedSource, subtotal);
@@ -937,6 +937,7 @@ function CreateCrdr({ initialData = {}, title = "Create CRDR", onCancel = null, 
                     </select></label>
                     <label className="field"><span>{profitShareMode === 'percent' ? 'Percentage (%)' : 'Amount ($): + debit / − credit'}</span>
                       <input type="number" step="0.01" value={profitShareValue} disabled={saveLoading} onChange={(e) => setProfitShareValue(e.target.value)} /></label>
+                    <label className="field"><span>Profit share row</span><select disabled={saveLoading||Boolean(appliedProfitShare)} value={items.find(line=>line.isProfitShareDestination)?.id||''} onChange={e=>setItems(current=>current.map(line=>({...line,isProfitShareDestination:line.id===e.target.value})))}><option value="">Add as last row (default)</option>{items.map((line,index)=><option key={line.id} value={line.id}>Line {index+1}: {line.description||'Untitled charge'}</option>)}</select><small>The result replaces the selected row’s amount. No selection adds a last row. Remove an applied calculation before choosing another row.</small></label>
                     <button type="button" className="btn outline" onClick={applyProfitShare} disabled={saveLoading || Boolean(profitSharePreview.issue) || !profitSharePreview.amount}>
                       {appliedProfitShare ? 'Update profit share' : 'Apply profit share'}</button>
                   </div>

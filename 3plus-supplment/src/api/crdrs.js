@@ -1,3 +1,4 @@
+import { loadConfirmedCrdrPrintContext } from '../crdrPrintContext.js';
 import { resolveCrdrAgentMapping } from "./crdrAgentMappings";
 import axios from "axios";
 import { PLUS_SERVICE_PATH, PORTAL_API_PATH, buildInvoiceApiUrl } from "./config";
@@ -73,7 +74,7 @@ export async function getCrdrById(crdrId) {
       headers: { accept: "text/plain, application/json" },
     });
 
-    return parseMaybeJson(resp?.data);
+    return await loadConfirmedCrdrPrintContext(parseMaybeJson(resp?.data), getCrdrPrintData);
   } catch (err) {
     console.warn("[getCrdrById] error", err?.message || err);
     throw err;
@@ -96,7 +97,7 @@ export async function getCrdrByRefNumber(refNo, signal) {
       responseType: "text",
     });
 
-    return parseMaybeJson(resp?.data);
+    return await loadConfirmedCrdrPrintContext(parseMaybeJson(resp?.data), getCrdrPrintData);
   } catch (err) {
     console.warn("[getCrdrByRefNumber] error", err?.message || err);
     throw err;
@@ -132,7 +133,7 @@ export async function saveCrdr(payload, { userId = "", timeout } = {}) {
       timeout,
     });
 
-    return parseMaybeJson(resp?.data);
+    return await loadConfirmedCrdrPrintContext(parseMaybeJson(resp?.data), getCrdrPrintData);
   } catch (err) {
     console.warn("[saveCrdr] error", err?.message || err);
     throw err;

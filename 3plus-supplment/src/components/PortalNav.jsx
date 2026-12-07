@@ -1,5 +1,6 @@
 export const portalSections = [
   { label: 'Workspace', links: [{ label: 'Overview', to: '/', icon: 'overview' }, { label: 'Rate Management', to: '/rates', icon: 'template' }] },
+  { label: 'Shipments', links: [{ label: 'Ocean Inbound', to: '/ocean-inbound', icon: 'shipment' }] },
   { label: 'Billing', links: [
     { label: 'Invoices', to: '/invoices', icon: 'invoice' },
     { label: 'AP Invoices', to: '/ap-invoices', icon: 'invoice' },
@@ -12,6 +13,7 @@ export const portalSections = [
 ]
 
 const icons = {
+  shipment: 'M3 7h18v13H3z M7 7V4h10v3 M3 12h18 M9 7v13 M15 7v13',
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   invoice: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
   notes: 'M5 3h14v18H5z M8 8h4 M10 6v4 M12 15h4',

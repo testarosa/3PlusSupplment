@@ -44,6 +44,7 @@ const createDetailRow = (overrides = {}) => ({
   perContainer: overrides.perContainer === true,
             perHbl: overrides.perHbl === true,
   isProfitShare: isCrdrProfitShare(overrides),
+  isProfitShareDestination: overrides.isProfitShareDestination === true,
 })
 
 function CreateCrdrTemplate({ template, onSave, onCancel, saveHandler, requireAgent = false, preserveOperator = false, title = 'Create CR/DR template' }) {
@@ -210,6 +211,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel, saveHandler, requireAg
         perContainer: d.perContainer === true,
             perHbl: d.perHbl === true,
         isProfitShare: isCrdrProfitShare(d),
+        isProfitShareDestination: d.isProfitShareDestination === true,
       })),
     }
 
@@ -268,6 +270,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel, saveHandler, requireAg
           perContainer: d.perContainer,
             perHbl: d.perHbl === true,
         isProfitShare: isCrdrProfitShare(d),
+        isProfitShareDestination: d.isProfitShareDestination === true,
           pShare: d.isProfitShare ? '1' : '0',
           pShareField: '0',
         })),
@@ -519,7 +522,7 @@ function CreateCrdrTemplate({ template, onSave, onCancel, saveHandler, requireAg
         </div>
       </section>
 
-<CrdrTemplateProfitShareSettings mode={form.profitShareMode} value={form.profitShareValue} onChange={updateHeader} disabled={saving} />
+<CrdrTemplateProfitShareSettings details={form.details} onDestinationChange={index=>setForm(current=>({...current,details:current.details.map((row,i)=>({...row,isProfitShareDestination:i===index}))}))} mode={form.profitShareMode} value={form.profitShareValue} onChange={updateHeader} disabled={saving} />
       <CrdrTemplateTotals details={form.details} />
       <section className="panel action-row" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '0.5rem' }}>
         <button type="button" className="btn ghost" onClick={cancel} disabled={saving}>

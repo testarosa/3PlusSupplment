@@ -39,6 +39,7 @@ const normalizeCrdrTemplateHeader = (header) => {
           perContainer: (det?.perContainer ?? det?.PerContainer) === true,
           perHbl: (det?.perHbl ?? det?.PerHbl) === true,
           isProfitShare: isCrdrProfitShare(det),
+          isProfitShareDestination: (det?.isProfitShareDestination ?? det?.IsProfitShareDestination) === true,
           pShare: det?.pShare ?? det?.PShare ?? "0",
           pShareField: det?.pShareField ?? det?.PShareField ?? "0",
         }))
