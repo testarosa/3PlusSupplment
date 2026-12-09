@@ -74,3 +74,34 @@ Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Ves
 var maxSelection=Enumerable.Range(1,101).Select(id=>new InboundScheduleRow(id,"revision")).ToList();
 Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Shipments=maxSelection}),"Schedule batch limit");
 Console.WriteLine($"PASS: {passed} ocean inbound schema, validation, ownership, precision and revision checks. No database writes performed.");
+
+// Location mapping normalization, role isolation and PLUS-only source identifiers.
+Check(OceanLocationMappings.Normalize(" Pusan, Korea ")==OceanLocationMappings.Normalize("PUSAN KOREA"),"Location punctuation/case normalization");
+Check(OceanLocationMappings.Normalize("PUSAN")!=OceanLocationMappings.Normalize("BUSAN"),"Aliases require confirmation");
+Check(OceanLocationMappings.Normalize("PORTLAND OR")!=OceanLocationMappings.Normalize("PORTLAND ME"),"State distinctions retained");
+Check(OceanLocationMappings.ValidType("destination")&&!OceanLocationMappings.ValidType("other"),"Location role allowlist");
+Reject(()=>OceanLocationMappings.Validate("other","BUSAN"),"Invalid mapping role");
+var linkMaster=OceanInboundDocuments.New<TOimmain>();
+Reject(()=>service.Apply(linkMaster,Row(0,"m",("fMblno","TEST"),("fAgent",1),("fLoadingPort","BUSAN")),OceanInboundSchema.Master),"Unmapped MBL port cannot save");
+var connectionBuilder=new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(OceanLocationMappings.Connection("Server=localhost;Database=PlusSupplment;Integrated Security=true"));
+Check(connectionBuilder.InitialCatalog=="PlusSupplment","Mapping storage restricted to supplement database");
+if(args.Length==1&&args[0]=="--mapping-sql"){
+ var cfg=JsonDocument.Parse(File.ReadAllText(@"\\192.168.20.8\c$\ProgramData\3PlusAccountsPayable\settings.json"));
+ var plus=cfg.RootElement.GetProperty("ConnectionStrings").GetProperty("SupplementDatabase").GetString()!;
+ await using var sql=new Microsoft.Data.SqlClient.SqlConnection(OceanLocationMappings.Connection(plus));await sql.OpenAsync();
+ await using var tx=(Microsoft.Data.SqlClient.SqlTransaction)await sql.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+ var source="__CODEX_LOCATION_"+Guid.NewGuid().ToString("N");
+ var saved=await OceanLocationMappings.Save(sql,tx,"loading",source,101,"TEST","TEST PORT",null,"TEST",default);
+ var repeat=await OceanLocationMappings.Save(sql,tx,"loading",source.ToLowerInvariant(),101,"TEST","TEST PORT",null,"TEST",default);
+ Check(saved.Id==repeat.Id&&repeat.Version==1,"Repeat confirmations do not duplicate mapping");
+ var separate=await OceanLocationMappings.Save(sql,tx,"destination",source,202,"TEST2","TEST DEST",null,"TEST",default);
+ Check(separate.Id!=saved.Id,"Destination mappings isolated from loading port");
+ try{await OceanLocationMappings.Save(sql,tx,"loading",source,303,"TEST3","THIRD",null,"TEST",default);throw new Exception("Expected stale conflict");}catch(OceanLocationMappingConflictException){passed++;}
+ var updated=await OceanLocationMappings.Save(sql,tx,"loading",source,303,"TEST3","THIRD",saved.Version,"TEST",default);
+ Check(updated.Version==2&&updated.PlusPortId==303,"Explicit replacement increments mapping version");
+ try{await OceanLocationMappings.Save(sql,tx,"loading",source,404,"TEST4","FOURTH",saved.Version,"TEST",default);throw new Exception("Expected stale conflict");}catch(OceanLocationMappingConflictException){passed++;}
+ await tx.RollbackAsync();
+ await using var count=new Microsoft.Data.SqlClient.SqlCommand("SELECT COUNT(*) FROM dbo.OceanLocationMapping WHERE SourceName=@source",sql);count.Parameters.AddWithValue("@source",source);
+ Check(Convert.ToInt32(await count.ExecuteScalarAsync())==0,"Mapping integration checks roll back all test rows");
+}
+Console.WriteLine($"Ocean inbound + location mapping checks: {passed} passed");

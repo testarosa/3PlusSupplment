@@ -135,6 +135,7 @@ public sealed class OceanInboundDocuments(PlusDbContext db)
     }
 
     private readonly HashSet<int> changedCompanies=[];
+    private readonly List<(int Id,string Name,string Label)> selectedPorts=[];
     private readonly HashSet<int> changedReportNames=[];
     private readonly HashSet<string> changedCodes=new(StringComparer.OrdinalIgnoreCase);
     public void Apply(object entity,InboundRow row,InboundField[] fields)
@@ -177,9 +178,22 @@ public sealed class OceanInboundDocuments(PlusDbContext db)
             if(value is null||value is string text&&string.IsNullOrWhiteSpace(text)||field.Kind=="company"&&(int)value<=0)throw new InboundValidationException($"{field.Label} is required.");
         }
         if(entity is TOimmain master&&(master.FProfitShare<0||master.FProfitShare>100))throw new InboundValidationException("Profit share must be from 0 to 100 percent.");
+        if(entity is TOimmain bill) {
+            foreach(var (portId,name,label) in new[]{(bill.FLcode,bill.FLoadingPort,"port of loading"),(bill.FDcode,bill.FDisCharge,"port of discharge"),(bill.FFcode,bill.FFinalDest,"final destination")})
+                if(!string.IsNullOrWhiteSpace(name)){
+                    if(portId<=0)throw new InboundValidationException($"Select a PLUS {label} from the lookup before saving.");
+                    selectedPorts.Add((portId,name,label));
+                }
+        }
     }
     public async Task ValidateLookups(CancellationToken token)
     {
+        if(selectedPorts.Count>0) {
+            var ids=selectedPorts.Select(p=>p.Id).Distinct().ToList();
+            var ports=await db.TCodeoceanports.AsNoTracking().Where(p=>ids.Contains(p.FId)).ToListAsync(token);
+            foreach(var selected in selectedPorts)if(!ports.Any(p=>p.FId==selected.Id&&(OceanLocationMappings.Normalize(p.FPortName)==OceanLocationMappings.Normalize(selected.Name)||OceanLocationMappings.Normalize(p.FCode)==OceanLocationMappings.Normalize(selected.Name))))
+                throw new InboundValidationException($"The selected {selected.Label} does not match PLUS. Search and select it again.");
+        }
         if(changedCompanies.Count>0&&await db.TCompanies.CountAsync(company=>changedCompanies.Contains(company.FId),token)!=changedCompanies.Count)
             throw new InboundValidationException("One or more selected companies no longer exist in PLUS. Search and select them again.");
         if(changedReportNames.Count>0&&await db.TCodedata.CountAsync(company=>changedReportNames.Contains(company.FId),token)!=changedReportNames.Count)

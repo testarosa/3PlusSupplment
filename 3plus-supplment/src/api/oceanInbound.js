@@ -13,9 +13,22 @@ export async function saveOceanInbound(document){
  if(!data?.revision||!(data.master?.id>0))throw Error('PLUS did not confirm the saved shipment. Check the shipment list before trying again.')
  return data
 }
-export function oceanInboundError(error){return Object.values(error.response?.data?.errors??{}).flat().find(value=>typeof value==='string')||error.response?.data?.title||error.message||'Could not load ocean inbound shipments.'}
+export function oceanInboundError(error){return Object.values(error.response?.data?.errors??{}).flat().find(value=>typeof value==='string')||error.response?.data?.message||error.response?.data?.title||error.message||'Could not load ocean inbound shipments.'}
+
+export async function extractOceanMblDocument(file,signal){
+ if(!PORTAL_API_PATH)throw Error('Use AI extraction from the signed-in HTTPS portal.')
+ const mime=/\.xlsx$/i.test(file.name)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\.pdf$/i.test(file.name)?'application/pdf':/\.png$/i.test(file.name)?'image/png':'image/jpeg'
+ const {data}=await axios.post(PORTAL_API_PATH+'/ocean-inbound-ai/extract',file,{headers:{'Content-Type':mime},timeout:120000,signal})
+ if(!Array.isArray(data?.shipments)||!data.shipments.length)throw Error('No master B/L found.')
+ return data
+}
 
 export async function findOceanInboundPorts(search,signal){const {data}=await axios.get(base+'/ports',{params:{search},signal,timeout:15000});return data}
+export async function resolveOceanLocation(locationType,sourceName,signal){const {data}=await axios.get(base+'/location-mappings',{params:{locationType,sourceName},signal,timeout:15000});return data}
+export async function saveOceanLocationMapping(request){
+ if(!canSaveOceanInbound)throw Error('Confirm mappings from the signed-in HTTPS portal.')
+ const {data}=await axios.post(base+'/location-mappings',request,{timeout:25000});if(!data?.match?.id||!data?.mapping?.version)throw Error('The server did not confirm the location mapping. Reload the match before retrying.');return data
+}
 
 export async function findOceanInboundVessels(search,signal){const {data}=await axios.get(base+'/vessels',{params:{search},signal,timeout:15000});return data}
 

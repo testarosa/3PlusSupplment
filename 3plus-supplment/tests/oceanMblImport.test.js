@@ -1,0 +1,32 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {groupMblExtractions,applyMblImport} from '../src/oceanMblImport.js'
+const schema={master:['fMblno','fVessel','fLoadingPort','fEtd'].map(name=>({name,kind:name==='fEtd'?'date':'text',maxLength:100})),container:[{name:'fContainerNo'},{name:'fConType'},{name:'fSealNo'},{name:'fPkgs',kind:'number'}]}
+const document=()=>({master:{id:12,key:'m12',fields:{fMblno:'EGLV123',fAgent:5,fCarrier:6,fVessel:'OLD',fLoadingPort:'OLD PORT',fLcode:99}},containers:[],houses:[{id:3}],charges:[{id:4}],companies:{5:'Existing'},bondNumbers:{}})
+test('sources group by master, retain conflicts and never combine unrelated MBLs',()=>{
+ const data=(mbl,vessel,seal)=>({shipments:[{fields:{fMblno:mbl,fVessel:vessel},shipperName:'RAMSES',containers:[{fContainerNo:'ABCD1234567',fSealNo:seal}],warnings:[]}]})
+ const groups=groupMblExtractions([{name:'A.pdf',data:data('EGLV 123','A','X')},{name:'ISF.xlsx',data:data('EGLV123','B','Y')},{name:'Other.pdf',data:data('ONEY456','C','Z')}])
+ assert.equal(groups.length,2);assert.equal(groups[0].values.fVessel.length,2);assert.equal(groups[0].containers.length,1);assert.equal(groups[0].containers[0].values.fSealNo.length,2)
+})
+test('review applies only selected fields and confirmed PLUS companies; preserves financials/houses',()=>{
+ const old=document(),next=applyMblImport(old,schema,{fields:{fVessel:'NEW',fAgent:999,fLoadingPort:'PUSAN'},locations:{fLoadingPort:{sourceName:'PUSAN',id:123,name:'BUSAN',code:'KRPUS'}},agent:{id:7,name:'RAMSES'},containers:[]})
+ assert.equal(next.master.fields.fAgent,7);assert.equal(next.master.fields.fCarrier,6);assert.equal(next.master.fields.fLcode,123);assert.equal(next.master.fields.fLoadingPort,'BUSAN');assert.equal(next.master.fields.fVessel,'NEW');assert.equal(old.master.fields.fVessel,'OLD');assert.equal(next.houses,old.houses);assert.equal(next.charges,old.charges)
+})
+test('unresolved and stale source mappings cannot be applied; long names use a selected PLUS code',()=>{
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'}}),/Map/)
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'},locations:{fLoadingPort:{id:123,name:'BUSAN',sourceName:'MOBILE'}}}),/Map/)
+ const short={...schema,master:[...schema.master,{name:'fFinalDest',kind:'text',maxLength:25}]}
+ const next=applyMblImport(document(),short,{fields:{fFinalDest:'ONTARIO CALIFORNIA'},locations:{fFinalDest:{id:456,sourceName:'ONTARIO CALIFORNIA',name:'ONTARIO INLAND TERMINAL CALIFORNIA',code:'USONT'}}})
+ assert.equal(next.master.fields.fFcode,456);assert.equal(next.master.fields.fFinalDest,'USONT');assert.equal(next.master.fields.fDisCharge,undefined)
+})
+test('different MBL is refused and containers deduplicate without changing allocations',()=>{
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fMblno:'OTHER'}}),/different master/)
+ const old=document();old.containers=[{key:'c1',fields:{fContainerNo:'ABCD1234567',fSealNo:'OLD'}}]
+ const next=applyMblImport(old,schema,{fields:{},containers:[{fContainerNo:'ABCD1234567',fSealNo:'NEW'},{fContainerNo:'EFGH1234567',fPkgs:0}]})
+ assert.equal(next.containers.length,2);assert.equal(next.containers[0].fields.fSealNo,'OLD');assert.equal(next.containers[1].fields.fPkgs,0)
+ assert.throws(()=>applyMblImport(old,schema,{fields:{},containers:[{fContainerNo:'BAD'}]}),/Check container/)
+})
+test('field lengths and invalid dates reject the entire proposed import',()=>{
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fVessel:'X'.repeat(101)}}),/exceeds/)
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fEtd:'not a date'}}),/Check/)
+})

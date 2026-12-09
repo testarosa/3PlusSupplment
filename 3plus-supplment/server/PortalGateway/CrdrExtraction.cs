@@ -19,6 +19,7 @@ static class CrdrExtraction
         MapDocument(app, "/crdr-ai/split", "CrdrSplitContract", "invoice_pages", ReadPageGroups);
         MapDocument(app, "/crdr-ai/extract", "CrdrExtractionContract", "credit_debit_note", ReadCrdr);
         MapDocument(app, "/ap-invoice-ai/extract", "ApInvoiceExtractionContract", "ap_invoice", ReadApInvoice);
+        MapDocument(app, "/ocean-inbound-ai/extract", "OceanMblExtractionContract", "ocean_master_bill", OceanMblExtraction.Read);
     }
 
     private static void MapDocument(WebApplication app, string route, string resource, string schemaName,
@@ -40,7 +41,9 @@ static class CrdrExtraction
             if (!configured) return Error(503, "3Plus AI extraction is not configured on this server.");
             var request = context.Request;
             var mime = request.ContentType?.ToLowerInvariant() ?? "";
-            if (!Signatures.TryGetValue(mime, out var signature)) return Error(415, "Choose a PDF, PNG, or JPEG file.");
+            var workbook = schemaName == "ocean_master_bill" && mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            var signature = workbook ? "PK"u8.ToArray() : Signatures.GetValueOrDefault(mime);
+            if (signature is null) return Error(415, "Choose a supported PDF, PNG, JPEG" + (schemaName == "ocean_master_bill" ? ", or XLSX file." : " file."));
             if (request.ContentLength > MaxBytes) return Error(413, "The file must be 10 MB or smaller.");
             if (!ActiveRequests.Wait(0)) return Error(429, "Extraction is busy. Try again shortly.");
 
@@ -61,7 +64,7 @@ static class CrdrExtraction
                     return Error(415, "The file content does not match its type.");
 
                 var dataUrl = $"data:{mime};base64,{Convert.ToBase64String(file.GetBuffer(), 0, (int)file.Length)}";
-                object document = mime == "application/pdf"
+                object document = workbook ? new { type = "input_text", text = OceanMblExtraction.Workbook(file) } : mime == "application/pdf"
                     ? new { type = "input_file", filename = schemaName + ".pdf", file_data = dataUrl }
                     : new { type = "input_image", image_url = dataUrl, detail = "high" };
                 using var azureRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimEnd('/') + "/openai/v1/responses");
@@ -71,7 +74,7 @@ static class CrdrExtraction
                     model = deployment, store = false, instructions,
                     input = new[] { new { role = "user", content = new[] { document } } },
                     text = new { format = new { type = "json_schema", name = schemaName, strict = true, schema } },
-                    max_output_tokens = 5000
+                    max_output_tokens = schemaName == "ocean_master_bill" ? 10000 : 5000
                 });
 
                 using var response = await clients.CreateClient("azure-extraction").SendAsync(azureRequest, context.RequestAborted);
@@ -92,7 +95,7 @@ static class CrdrExtraction
                     draft = note with { Reconciliation = proposal };
                 }
                 return draft is null
-                    ? Error(422, schemaName == "credit_debit_note"
+                    ? Error(422, schemaName == "ocean_master_bill" ? "No reliable master B/L was found. Upload its carrier B/L or an ISF sheet showing the master B/L number." : schemaName == "credit_debit_note"
                         ? "No reliable charges were found for one note. If the PDF contains several notes, split it and upload the separate files to CR/DR Batch."
                         : "No reliable charge lines were found. Check the document or enter charges manually.")
                     : Results.Ok(draft);
@@ -109,8 +112,12 @@ static class CrdrExtraction
             {
                 return Error(502, "Extraction failed. Try again or enter charges manually.");
             }
+            catch (Exception error) when (error is InvalidDataException or System.Xml.XmlException or FormatException or OverflowException)
+            {
+                return Error(422, "The workbook could not be read safely. Use an unencrypted XLSX workbook with fewer than 500 KB of cell text.");
+            }
             finally { ActiveRequests.Release(); }
-        }).RequireAuthorization().RequireRateLimiting("extraction");
+        }).RequireAuthorization().RequireRateLimiting(schemaName == "ocean_master_bill" ? "mbl-extraction" : "extraction");
     }
 
     private static Draft? ReadCrdr(string output)

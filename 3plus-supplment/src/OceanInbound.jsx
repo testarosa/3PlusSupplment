@@ -4,12 +4,13 @@ import {canSaveOceanInbound,getOceanInboundSchema,searchOceanInbound,getOceanInb
 import {newInboundDocument,newInboundHouse,newInboundRow,inboundFlag,inboundNumber,inboundTotals,validateInboundDocument,removeInboundContainer,fillInboundBody,inboundMblScac} from './oceanInboundData.js'
 import {todayForApInput} from './apInvoiceFormData'
 import './OceanInbound.css'
+import OceanMblImport from './components/OceanMblImport'
 
 const money=value=>inboundNumber(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 const date=value=>value?String(value).slice(0,10):'—'
 const houseTabs=['House B/L information','B/L body & entry','Accounting','Other information']
 
-function Lookup({value,onSelect,company=false,port=false,vessel=false,disabled,maxLength}){
+export function Lookup({value,onSelect,company=false,port=false,vessel=false,disabled,maxLength}){
  const [query,setQuery]=useState(value||''),[open,setOpen]=useState(false),[options,setOptions]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const root=useRef(null),listId=useId()
  useEffect(()=>{if(!root.current?.contains(window.document.activeElement))setQuery(value||'')},[value])
@@ -42,7 +43,7 @@ function Field({field,fields,companies,onChange,disabled,addCompany,reportNames}
  if(field.kind==='company')return <label className="oi-field"><span>{label}</span><Lookup company value={field.companion?fields[field.companion]||companies[value]||'':companies[value]||''} disabled={disabled} maxLength={field.maxLength>0?Math.max(field.maxLength,100):250} onSelect={(option,text)=>{onChange({[field.name]:option?.id||0,...(field.companion?{[field.companion]:option?.name||text||''}:{})});if(option)addCompany(option)}}/></label>
  if(field.name==='fVessel')return <label className="oi-field"><span>{label}</span><Lookup vessel value={value} disabled={disabled} maxLength={field.maxLength} onSelect={(option,text)=>onChange({[field.name]:option?.name||text||''})}/></label>
  const portIdField={fLoadingPort:'fLcode',fDisCharge:'fDcode',fFinalDest:'fFcode'}[field.name]
- if(portIdField)return <label className="oi-field"><span>{label}</span><Lookup port value={value} disabled={disabled} maxLength={field.maxLength} onSelect={(option,text)=>{const name=option?.name||text||'',id=option?.id||0;onChange({[field.name]:name,[portIdField]:id,...(field.name==='fDisCharge'&&name&&(!fields.fFinalDest||fields.fFinalDest===value)?{fFinalDest:name,fFcode:id}:{})})}}/></label>
+ if(portIdField)return <label className="oi-field"><span>{label}</span><Lookup port value={value} disabled={disabled} maxLength={field.maxLength} onSelect={(option,text)=>{const name=option?(field.maxLength>0&&option.name.length>field.maxLength?option.code:option.name):text||'',id=option?.id||0;onChange({[field.name]:name,[portIdField]:id})}}/></label>
  if(field.kind==='flag')return <label className="oi-field oi-check"><input type="checkbox" checked={inboundFlag(value)} disabled={disabled} onChange={event=>onChange({[field.name]:event.target.checked?['Y','N'].includes(value)?'Y':'1':['Y','N'].includes(value)?'N':''})}/><span>{field.label}</span></label>
  if(field.kind==='charge')return <label className="oi-field"><span>{label}</span><Lookup value={value} disabled={disabled} maxLength={field.maxLength} onSelect={(option,text)=>onChange({[field.name]:option?.code||text||'',...(option&&!fields.fDescription?{fDescription:option.description}:{})})}/></label>
  const attributes={disabled,required:field.required,maxLength:field.maxLength>0?field.maxLength:undefined,value:field.kind==='date'?String(value).slice(0,10):value,onChange:event=>onChange({[field.name]:['number','money'].includes(field.kind)?event.target.value===''?'':Number(event.target.value):event.target.value,...(field.name==='fEta'&&event.target.value&&(!fields.fFeta||String(fields.fFeta).slice(0,10)===String(value).slice(0,10))?{fFeta:event.target.value}:{})})}
@@ -227,7 +228,7 @@ export default function OceanInbound(){
     <div role="tablist" aria-label={house?'House bill sections':'Master bill sections'} className="oi-tabs">{(house?houseTabs:['Master B/L information','Containers','Master charges']).map((name,index)=><button type="button" key={name} role="tab" id={'oi-tab-'+index} aria-controls={'oi-tab-panel-'+index} aria-selected={tab===index} onClick={()=>setTab(index)}>{name}{!house&&index===1?` (${document.containers.length})`:''}</button>)}</div>
     <div role="tabpanel" id={'oi-tab-panel-'+tab} aria-labelledby={'oi-tab-'+tab} className="oi-tab-panel">
     {!house?<>
-     {tab===0&&<Fields schema={schema.master} fields={fields} {...fieldProps} onChange={masterEdit}/>}
+     {tab===0&&<><OceanMblImport key={document.master.key} document={document} schema={schema} disabled={disabled||Boolean(carrierQuery)} Lookup={Lookup} onApply={next=>{setCarrierQuery(null);edit(()=>next);setNotice('AI values applied to the form. Review and save the shipment when ready.')}}/><Fields schema={schema.master} fields={fields} {...fieldProps} onChange={masterEdit}/></>}
      {tab===1&&masterTable('containers','Containers','Master containers can be allocated across multiple house bills.')}
      {tab===2&&masterTable('charges','Master charges','Shipment charges only. Create and post accounting invoices in Billing.')}
     </>:<>

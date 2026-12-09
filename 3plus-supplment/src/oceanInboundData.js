@@ -9,6 +9,7 @@ export function validateInboundDocument(document){
  const errors=[]
  if(!document.master.fields.fMblno?.trim())errors.push('Enter the master B/L number.')
  if(!(Number(document.master.fields.fAgent)>0))errors.push('Select the PLUS agent.')
+ for(const [name,code,label] of [['fLoadingPort','fLcode','port of loading'],['fDisCharge','fDcode','port of discharge'],['fFinalDest','fFcode','final destination']])if(String(document.master.fields[name]||'').trim()&&!(Number(document.master.fields[code])>0))errors.push(`Select a PLUS ${label} from the lookup before saving.`)
  const containers=new Set(document.containers.map(row=>row.key)),containerNumbers=new Set(),bills=new Set()
  for(const row of document.containers){const number=row.fields.fContainerNo?.trim().toUpperCase();if(!number)errors.push('Enter a number for every container.');else if(containerNumbers.has(number))errors.push('Container numbers must be unique within this master.');containerNumbers.add(number)}
  for(const house of document.houses){
