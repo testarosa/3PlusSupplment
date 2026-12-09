@@ -166,13 +166,14 @@ foreach (var path in new[] { "/api/accounts-payable/invoices", "/api/accounts-pa
     app.MapGet(path, (HttpContext context, IHttpClientFactory clients) => ProxyBilling(context, clients, apBackend))
         .RequireAuthorization();
 
-foreach (var path in new[] { "/api/ocean-inbound/location-mappings", "/api/ocean-inbound/schema", "/api/ocean-inbound/companies", "/api/ocean-inbound/ports", "/api/ocean-inbound/vessels", "/api/ocean-inbound/carrier-by-scac", "/api/ocean-inbound/billing-codes",
+foreach (var path in new[] { "/api/ocean-inbound/company-mappings", "/api/ocean-inbound/location-mappings", "/api/ocean-inbound/schema", "/api/ocean-inbound/companies", "/api/ocean-inbound/ports", "/api/ocean-inbound/vessels", "/api/ocean-inbound/carrier-by-scac", "/api/ocean-inbound/billing-codes",
     "/api/ocean-inbound/shipments", "/api/ocean-inbound/shipments/{id:int}" })
     app.MapGet(path, (HttpContext context, IHttpClientFactory clients) => ProxyBilling(context, clients, apBackend)).RequireAuthorization();
 app.MapPost("/api/ocean-inbound/shipments", WriteAccountsPayable).RequireAuthorization();
 app.MapPut("/api/ocean-inbound/shipments/{id:int}", WriteAccountsPayable).RequireAuthorization();
 app.MapPost("/api/ocean-inbound/shipments/schedule", WriteAccountsPayable).RequireAuthorization();
 app.MapPost("/api/ocean-inbound/location-mappings", WriteAccountsPayable).RequireAuthorization();
+app.MapPost("/api/ocean-inbound/company-mappings", WriteAccountsPayable).RequireAuthorization();
 
 app.MapPut("/api/accounts-payable/invoices/{id:int}/edit", WriteAccountsPayable).RequireAuthorization();
 app.MapPost("/api/accounts-payable/invoices/from-shipment", WriteAccountsPayable).RequireAuthorization();

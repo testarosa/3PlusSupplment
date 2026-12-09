@@ -1,6 +1,7 @@
 import {useEffect,useId,useRef,useState} from 'react'
 import {resolveOceanLocation,saveOceanLocationMapping,oceanInboundError} from '../api/oceanInbound'
-export default function OceanLocationMapping({sourceName,locationType,label,Lookup,disabled,onChange,resolve=resolveOceanLocation,save=saveOceanLocationMapping}){
+export default function OceanLocationMapping({sourceName,locationType,label,Lookup,disabled,onChange,company=false,resolve=resolveOceanLocation,save=saveOceanLocationMapping}){
+ const entity=company?'company':'location'
  const [result,setResult]=useState(null),[port,setPort]=useState(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[confirmed,setConfirmed]=useState(false)
  const [open,setOpen]=useState(false),dialog=useRef(null),title=useId()
  const callback=useRef(onChange),currentSource=useRef(sourceName),mounted=useRef(true),saveLock=useRef(false);callback.current=onChange;currentSource.current=sourceName
@@ -24,14 +25,14 @@ export default function OceanLocationMapping({sourceName,locationType,label,Look
  }
  return <div className="oi-location-mapping" aria-label={label+' mapping'}>
   <span className="oi-location-caption">PLUS {label.toLowerCase()}</span>
-  {busy?<small role="status">Checking saved mappings and exact PLUS matches…</small>:confirmed&&port?<small className="oi-location-matched" role="status">{result?.matchKind==='saved'?'Saved mapping':'Exact PLUS match'}: <strong>{port.name}</strong> · {port.code} · ID {port.id}</small>:<small>{result?.matchKind==='stale'?'The saved PLUS location is unavailable. ':''}Search by city or code, select the PLUS location, then confirm. If absent, add it in PLUS and retry.</small>}
+  {busy?<small role="status">Checking saved mappings and exact PLUS matches…</small>:confirmed&&port?<small className="oi-location-matched" role="status">{result?.matchKind==='saved'?'Saved mapping':'Exact PLUS match'}: <strong>{port.name}</strong> · {company?port.fullName:port.code} · ID {port.id}</small>:<small>{result?.matchKind==='stale'?`The saved PLUS ${entity} is unavailable. `:''}Search by {company?'company name':'city or code'}, select the PLUS {entity}, then confirm. If absent, add it in PLUS and retry.</small>}
   <button type="button" className="oi-button" disabled={disabled||busy||saving} onClick={()=>setOpen(true)}>{confirmed?'Change':'Map'} {label}</button>
   {error&&!open&&<p role="alert" className="oi-alert">{error}<button type="button" className="oi-button" disabled={disabled||saving} onClick={()=>setReload(v=>v+1)}>Reload match</button></p>}
   <dialog ref={dialog} className="oi-location-dialog" aria-labelledby={title} onCancel={event=>{event.preventDefault();close()}}>
-   <h3 id={title}>Map {label.toLowerCase()}</h3><p>Location on document: <strong>{sourceName}</strong></p><p>Select the matching PLUS location. This mapping will be reused for future {locationType==='destination'?'final destinations':locationType+' ports'} with this source name.</p>
-   <label className="oi-field"><span>PLUS location · city or code</span><Lookup port disabled={disabled||busy||saving} value={port?.name||text} onSelect={(option,value)=>{setPort(option);setText(option?.name||value||'');setConfirmed(false);callback.current(null)}}/></label>
-   {port&&<p>Selected: <strong>{port.name}</strong> · {port.code} · ID {port.id}</p>}
-   {result?.candidates?.length>0&&<div className="oi-location-candidates">{result.candidates.map(option=><button className="oi-button" type="button" key={option.id} disabled={disabled||saving} onClick={()=>{setPort(option);setText(option.name);setConfirmed(false);callback.current(null)}}>{option.name} · {option.code}</button>)}</div>}
+   <h3 id={title}>Map {label.toLowerCase()}</h3><p>{company?'Company':'Location'} on document: <strong>{sourceName}</strong></p><p>Select the matching PLUS {entity}. This mapping will be reused for future {company?locationType+' names':locationType==='destination'?'final destinations':locationType+' ports'} with this source name.</p>
+   <label className="oi-field"><span>PLUS {entity} · {company?'company name':'city or code'}</span><Lookup port={!company} company={company} disabled={disabled||busy||saving} value={port?.name||text} onSelect={(option,value)=>{setPort(option);setText(option?.name||value||'');setConfirmed(false);callback.current(null)}}/></label>
+   {port&&<p>Selected: <strong>{port.name}</strong> · {company?port.fullName:port.code} · ID {port.id}</p>}
+   {result?.candidates?.length>0&&<div className="oi-location-candidates">{result.candidates.map(option=><button className="oi-button" type="button" key={option.id} disabled={disabled||saving} onClick={()=>{setPort(option);setText(option.name);setConfirmed(false);callback.current(null)}}>{option.name} · {company?(option.fullName||'ID '+option.id):option.code}</button>)}</div>}
    {error&&<p role="alert" className="oi-alert">{error}<button type="button" className="oi-button" disabled={saving||disabled} onClick={()=>setReload(v=>v+1)}>Reload match</button></p>}
    <div className="oi-ai-footer"><button className="oi-button" type="button" disabled={saving} onClick={close}>Cancel</button><button className="oi-button oi-primary" type="button" disabled={!port?.id||disabled||busy||saving} onClick={confirm}>{saving?'Saving mapping…':'Confirm and remember mapping'}</button></div>
   </dialog>

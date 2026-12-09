@@ -25,6 +25,11 @@ export async function extractOceanMblDocument(file,signal){
 
 export async function findOceanInboundPorts(search,signal){const {data}=await axios.get(base+'/ports',{params:{search},signal,timeout:15000});return data}
 export async function resolveOceanLocation(locationType,sourceName,signal){const {data}=await axios.get(base+'/location-mappings',{params:{locationType,sourceName},signal,timeout:15000});return data}
+export async function resolveOceanCompany(companyType,sourceName,signal){const {data}=await axios.get(base+'/company-mappings',{params:{companyType,sourceName},signal,timeout:15000});return data}
+export async function saveOceanCompanyMapping(request){
+ if(!canSaveOceanInbound)throw Error('Confirm mappings from the signed-in HTTPS portal.')
+ const {data}=await axios.post(base+'/company-mappings',request,{timeout:25000});if(!data?.match?.id||!data?.mapping?.version)throw Error('The server did not confirm the company mapping. Reload the match before retrying.');return data
+}
 export async function saveOceanLocationMapping(request){
  if(!canSaveOceanInbound)throw Error('Confirm mappings from the signed-in HTTPS portal.')
  const {data}=await axios.post(base+'/location-mappings',request,{timeout:25000});if(!data?.match?.id||!data?.mapping?.version)throw Error('The server did not confirm the location mapping. Reload the match before retrying.');return data

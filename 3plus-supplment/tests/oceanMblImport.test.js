@@ -30,3 +30,9 @@ test('field lengths and invalid dates reject the entire proposed import',()=>{
  assert.throws(()=>applyMblImport(document(),schema,{fields:{fVessel:'X'.repeat(101)}}),/exceeds/)
  assert.throws(()=>applyMblImport(document(),schema,{fields:{fEtd:'not a date'}}),/Check/)
 })
+test('company mappings apply IDs and names together and reject stale non-Latin sources',()=>{
+ const old=document();const next=applyMblImport(old,schema,{fields:{},agent:{id:88,name:'PLUS AGENT',sourceName:'서울 물류'},carrier:{id:99,name:'PLUS CARRIER',sourceName:'CARRIER',bondNumber:'BOND'},companySources:{agent:'서울 물류',carrier:'CARRIER'}})
+ assert.equal(next.master.fields.fAgent,88);assert.equal(next.master.fields.fCarrier,99);assert.equal(next.companies[88],'PLUS AGENT');assert.equal(next.bondNumbers[99],'BOND')
+ assert.throws(()=>applyMblImport(old,schema,{fields:{},agent:{id:88,name:'PLUS AGENT',sourceName:'서울 물류'},companySources:{agent:'부산 물류'}}),/current agent/)
+ assert.equal(old.master.fields.fAgent,5)
+})

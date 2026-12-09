@@ -1,6 +1,7 @@
 import {newInboundRow} from './oceanInboundData.js'
 export const mblImportFields=['fMblno','fAgentRefNo','fmCommodity','fVessel','fVoyage','fLoadingPort','fDisCharge','fFinalDest','fEtd','fEta','fFeta','fLclfcl','fMoveType']
 export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'')
+export const sameMappingSource=(a,b)=>String(a??'').trim()===String(b??'').trim()
 export const mblLocationFields={fLoadingPort:{type:'loading',id:'fLcode'},fDisCharge:{type:'discharge',id:'fDcode'},fFinalDest:{type:'destination',id:'fFcode'}}
 export function groupMblExtractions(results){
  const groups=new Map()
@@ -24,7 +25,7 @@ export function groupMblExtractions(results){
  }
  return [...groups.values()].map(group=>({...group,containers:[...group.containers.values()]}))
 }
-export function applyMblImport(document,schema,{fields,agent,carrier,containers,locations={}}){
+export function applyMblImport(document,schema,{fields,agent,carrier,containers,locations={},companySources}){
  if(document.master.fields.fMblno&&mblKey(document.master.fields.fMblno)!==mblKey(fields.fMblno||document.master.fields.fMblno))throw Error('This is a different master B/L. Open New master B/L to import that shipment.')
  const changes={}
  for(const field of schema.master){
@@ -32,7 +33,7 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
   let value=String(fields[field.name]??'').trim();if(!value)continue
   if(mblLocationFields[field.name]){
    const location=locations[field.name]
-   if(!location?.id||mblKey(location.sourceName)!==mblKey(value))throw Error(`Map ${field.label} to a PLUS location before applying.`)
+   if(!location?.id||!sameMappingSource(location.sourceName,value))throw Error(`Map ${field.label} to a PLUS location before applying.`)
    value=String(location.name||'').trim()
    // A long canonical name uses the selected PLUS code rather than silently truncating the city.
    if(field.maxLength>0&&value.length>field.maxLength)value=String(location.code||'').trim()
@@ -45,7 +46,7 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
   changes[field.name]=value
  }
  const companies={...document.companies},bondNumbers={...document.bondNumbers}
- for(const [field,company] of [['fAgent',agent],['fCarrier',carrier]])if(company?.id>0){changes[field]=company.id;companies[company.id]=company.name;bondNumbers[company.id]=company.bondNumber||''}
+ for(const [field,company,role] of [['fAgent',agent,'agent'],['fCarrier',carrier,'carrier']])if(company?.id>0){if(companySources&&!sameMappingSource(company.sourceName,companySources[role]))throw Error(`Map the current ${role} name before applying.`);changes[field]=company.id;companies[company.id]=company.name;bondNumbers[company.id]=company.bondNumber||''}
  if(changes.fMblno&&mblKey(changes.fMblno)!==mblKey(document.master.fields.fMblno)&&!carrier?.id)changes.fCarrier=0
  const next=[...document.containers],seen=new Set(next.map(row=>mblKey(row.fields.fContainerNo)))
  for(const values of containers||[]){
