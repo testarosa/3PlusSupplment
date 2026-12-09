@@ -13,6 +13,7 @@ const CreateInvoiceTemplate = lazy(() => import('../CreateInvoiceTemplate'))
 const CreateCrdrTemplate = lazy(() => import('../CreateCrdrTemplate'))
 const EditCrdrTemplate = lazy(() => import('../EditCrdrTemplate'))
 const CreateInvoice = lazy(() => import('../CreateInvoice'))
+const LclContainerInvoices = lazy(() => import('../LclContainerInvoices'))
 const CreateCrdr = lazy(() => import('../CreateCrdr'))
 const CreateCrdrBatch = lazy(() => import('../CreateCrdrBatch'))
 const CreateCrdrTemplateBatch = lazy(() => import('../CreateCrdrTemplateBatch'))
@@ -26,6 +27,7 @@ const EditCrdr = lazy(() => import('../EditCrdr'))
 const modules = [
   { title: 'Ocean Inbound', icon: 'shipment', path: '/ocean-inbound', createPath: '/ocean-inbound/new', description: 'Manage master bills, their house bills, containers, cargo and shipment charges.', action: 'New master B/L' },
   { title: 'Invoices', icon: 'invoice', path: '/invoices', description: 'Find invoices and prepare freight charges for billing.', action: 'New invoice' },
+  { title: 'LCL Container Invoices', icon: 'invoice', path: '/lcl-container-invoices', description: 'Calculate Ocean Freight and Trucking by carton count, with fixed charges per BL.', action: 'New LCL invoice' },
   { title: 'AP Invoices', icon: 'invoice', path: '/ap-invoices', description: 'Find vendor invoice drafts or prepare an invoice against a shipment.', action: 'Prepare AP invoice' },
   { title: 'Credit / Debit Notes', icon: 'notes', path: '/crdr', description: 'Review adjustments and prepare credit or debit charges.', action: 'New credit / debit note' },
   { title: 'Invoice Templates', icon: 'template', path: '/templates', description: 'Manage reusable invoice lines and customer billing defaults.', action: 'New invoice template' },
@@ -72,6 +74,8 @@ function Side({ location, navigate, EditWrapper }) {
         <Route path="/rates" element={<RateManagement />} />
         <Route path="/invoices" element={<ListInvoice />} />
         <Route path="/invoices/create" element={<CreateInvoice />} />
+        <Route path="/lcl-container-invoices" element={<LclContainerInvoices />} />
+        <Route path="/lcl-container-invoices/create" element={<CreateInvoice key="lcl" title="LCL Container Invoices" lclContainer />} />
         <Route path="/invoices/edit/:id" element={<EditInvoice />} />
         <Route path="/ap-invoices" element={<ListApInvoices />} />
         <Route path="/ap-invoices/assistant/:id" element={<BillingAssistantReview />} />

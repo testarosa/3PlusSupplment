@@ -3,6 +3,7 @@ export const portalSections = [
   { label: 'Shipments', links: [{ label: 'Ocean Inbound', to: '/ocean-inbound', icon: 'shipment' }] },
   { label: 'Billing', links: [
     { label: 'Invoices', to: '/invoices', icon: 'invoice' },
+    { label: 'LCL Container Invoices', to: '/lcl-container-invoices', icon: 'invoice' },
     { label: 'AP Invoices', to: '/ap-invoices', icon: 'invoice' },
     { label: 'Credit / Debit Notes', to: '/crdr', icon: 'notes' },
   ] },

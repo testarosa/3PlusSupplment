@@ -12,6 +12,9 @@ import "./CreateInvoice.css";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { fetchInvoiceTemplatesByCustomer } from "./api/invoiceTemplates";
+import { createSharedContainerTemplate, isSharedContainerTemplate, SHARED_CONTAINER_TEMPLATE_ID } from "./sharedContainerTemplate";
+import { getLclContainerAllocations, allocateLclContainerCharges, getLclBillingGroup } from "./lclContainerCharges";
+import { getLclContainerShipment } from "./api/lclContainerInvoices";
 import { getInvoiceByRef, saveInvoice } from "./api/invoices";
 import { getCustomersByName } from "./api/customers";
 import { getBillingCodes } from "./api/billingCodes";
@@ -257,6 +260,7 @@ const extractInvoiceLineItemsFromLookup = (payload) => {
 function CreateInvoice({
   initialData = {},
   title = "Create Invoice",
+  lclContainer = false,
   onCancel = null,
 }) {
   const navigate = useNavigate();
@@ -340,9 +344,15 @@ function CreateInvoice({
   const [preparedSource, setPreparedSource] = useState(null);
   const [templateResult, setTemplateResult] = useState(null);
   const [templateChoice, setTemplateChoice] = useState(null);
+  const [containerAllocation, setContainerAllocation] = useState(null);
+  const [cartonShipment, setCartonShipment] = useState(null);
+  const [containerResult, setContainerResult] = useState(null);
+  const [freightBillingChoices, setFreightBillingChoices] = useState({});
+  const [savedFreightOwners, setSavedFreightOwners] = useState({});
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const reviewHeading = useRef(null);
+  const blDrafts = useRef(new Map());
 
   useEffect(() => {
     return () => {
@@ -417,9 +427,15 @@ function CreateInvoice({
 
     if (preparedSource && !saveFeedback?.success && !window.confirm("Replace the prepared invoice with a new shipment lookup?")) return;
     setSelectedRef("");
+    blDrafts.current.clear();
     setSelectedBL("");
     setBlList([]);
     setBlMeta({});
+    setCartonShipment(null);
+    setContainerResult(null);
+    setContainerAllocation(null);
+    setFreightBillingChoices({});
+    setSavedFreightOwners({});
     setLookupCharges(null);
     setPreparedSource(null);
     setTemplateChoice(null);
@@ -578,7 +594,7 @@ function CreateInvoice({
       });
 
       const combinedList = [];
-      if (mbl) combinedList.push(mbl);
+      if (mbl && !lclContainer) combinedList.push(mbl);
       combinedList.push(...hblNumbers.map((entry) => entry.number));
 
       if (combinedList.length) {
@@ -601,6 +617,7 @@ function CreateInvoice({
         const selected = verified.includes(preferredBl) ? preferredBl : verified[0];
         setBlList(verified);
         setBlMeta(metaMap);
+        setCartonShipment(payload);
         setSelectedRef(query);
         setSelectedBL(selected);
         applyShipmentHeader(metaMap[selected]);
@@ -610,7 +627,7 @@ function CreateInvoice({
         return;
       }
 
-      setRefLookupError("No BL information returned for this reference.");
+      setRefLookupError(lclContainer ? "No HBL information returned for this reference." : "No BL information returned for this reference.");
     } catch (err) {
       console.warn("[CreateInvoice] invoice lookup failed", err);
       setRefLookupError(err?.message || "Unable to load invoice details");
@@ -640,11 +657,59 @@ function CreateInvoice({
     ? JSON.stringify([selectedRef, selectedBL, templateCustomerId, templateFreightType, userNameForTemplates])
     : "";
   const currentTemplates = templateResult?.key === templateKey ? templateResult : null;
-  const templateOptions = currentTemplates?.options ?? [];
+  const templateOptions = [
+    ...(currentTemplates?.options ?? []),
+    ...(templateFreightType === "OI" ? [createSharedContainerTemplate()] : []),
+  ];
   const templateLoading = Boolean(templateKey && !currentTemplates);
   const selectedTemplateId = templateChoice?.key === templateKey
-    ? templateChoice.id : String(findDefaultTemplate(templateOptions)?.id ?? "");
+    ? templateChoice.id : lclContainer && templateFreightType === "OI"
+      ? SHARED_CONTAINER_TEMPLATE_ID : String(findDefaultTemplate(templateOptions)?.id ?? "");
   const selectedTemplate = templateOptions.find((template) => String(template.id) === selectedTemplateId);
+  const sharedContainerSelected = isSharedContainerTemplate(selectedTemplate);
+  const masterId = Number(cartonShipment?.tOIMMainDto?.fId);
+  const allocationKey = hasShipment && sharedContainerSelected && masterId > 0
+    ? JSON.stringify([selectedRef, masterId]) : "";
+  const currentContainerResult = containerResult?.key === allocationKey ? containerResult : null;
+  const containerCosts = containerAllocation?.key === allocationKey ? containerAllocation.costs : {};
+  let containerRows = [];
+  let allocatedCharges = null;
+  let allocationError = "";
+  let customerGroup = null;
+  let freightGroupKey = "";
+  let freightBillingHouseId = null;
+  let billsCustomerFreight = false;
+  if (sharedContainerSelected) {
+    try {
+      if (!hasShipment) throw new Error('Find the shipment and select an HBL.');
+      if (selectedMeta?.kind !== 'HBL') throw new Error('Select an HBL to calculate its container charges.');
+      if (!currentContainerResult) throw new Error('Loading container allocations...');
+      if (currentContainerResult.error) throw new Error(currentContainerResult.error);
+      customerGroup = getLclBillingGroup(currentContainerResult.document, selectedMeta?.recordId);
+      freightGroupKey = JSON.stringify([allocationKey, customerGroup.customerId]);
+      freightBillingHouseId = savedFreightOwners[freightGroupKey] ?? freightBillingChoices[freightGroupKey] ?? customerGroup.bills[0].id;
+      billsCustomerFreight = Number(selectedMeta?.recordId) === freightBillingHouseId;
+      containerRows = getLclContainerAllocations(currentContainerResult.document, selectedMeta?.recordId, { includeUnlinked: true, customerWide: true });
+      allocatedCharges = allocateLclContainerCharges(containerRows, containerCosts, { includeFreight: billsCustomerFreight });
+    } catch (error) {
+      allocationError = error.message;
+    }
+  }
+  const updateContainerCost = (key, field, value) => setContainerAllocation((previous) => {
+    const costs = previous?.key === allocationKey ? previous.costs : {};
+    return { key: allocationKey, costs: { ...costs, [key]: { ...costs[key], [field]: value } } };
+  });
+
+  useEffect(() => {
+    if (!allocationKey) return;
+    const controller = new AbortController();
+    let active = true;
+    getLclContainerShipment(masterId, controller.signal)
+      .then((document) => { if (active) setContainerResult({ key: allocationKey, document }); })
+      .catch((error) => { if (active) setContainerResult({ key: allocationKey,
+        error: error?.response?.data?.title || error.message || 'Could not load container allocations.' }); });
+    return () => { active = false; controller.abort(); };
+  }, [allocationKey, masterId]);
 
   useEffect(() => {
     if (!templateKey) return;
@@ -665,16 +730,46 @@ function CreateInvoice({
 
   const handleBlChange = (value) => {
     if (value === selectedBL || saveLoading) return;
-    if (preparedSource && !saveFeedback?.success && !window.confirm("Clear prepared charges and switch the BL?")) return;
+    const draftKey = (bill) => JSON.stringify([selectedRef, bill]);
+    blDrafts.current.set(draftKey(selectedBL), {
+      items, preparedSource, templateChoice, saveFeedback, invoiceNumber, netTerm, dueDate,
+      invoiceDate, invoicePostDate, billTo, selectedCustomerId,
+    });
+    const saved = blDrafts.current.get(draftKey(value));
     setSelectedBL(value);
+    if (saved) {
+      setItems(saved.items);
+      setPreparedSource(saved.preparedSource);
+      setTemplateChoice(saved.templateChoice);
+      setSaveFeedback(saved.saveFeedback);
+      setInvoiceNumber(saved.invoiceNumber);
+      setNetTerm(saved.netTerm);
+      setDueDate(saved.dueDate);
+      setInvoiceDate(saved.invoiceDate);
+      setInvoicePostDate(saved.invoicePostDate);
+      setBillTo(saved.billTo);
+      setSelectedCustomerId(saved.selectedCustomerId);
+      return;
+    }
     setPreparedSource(null);
     setTemplateChoice(null);
     setSaveFeedback(null);
     setInvoiceNumber("");
-    setNetTerm("");
-    setDueDate(null);
     setItems([emptyLine()]);
     applyShipmentHeader(blMeta[value]);
+    if ((lclContainer || sharedContainerSelected) && currentContainerResult?.document && blMeta[value]?.kind === 'HBL') {
+      try {
+        const group = getLclBillingGroup(currentContainerResult.document, blMeta[value].recordId);
+        const groupKey = JSON.stringify([allocationKey, group.customerId]);
+        const owner = savedFreightOwners[groupKey] ?? freightBillingChoices[groupKey] ?? group.bills[0].id;
+        const containers = getLclContainerAllocations(currentContainerResult.document, blMeta[value].recordId, { customerWide: true });
+        const lines = allocateLclContainerCharges(containers, containerCosts, { includeFreight: Number(blMeta[value].recordId) === owner });
+        setItems(lines);
+        setPreparedSource({ kind: 'template', label: 'LCL Container Invoices', reference: selectedRef, bl: value, freightHouseId: owner });
+      } catch {
+        // Keep the previous HBL draft; missing costs for this HBL can be entered above.
+      }
+    }
   };
 
   const handleBillChange = (val) => {
@@ -761,7 +856,8 @@ function CreateInvoice({
 
   const prepareCharges = (kind, label, lines) => {
     if (!hasShipment || saveLoading) return;
-    setPreparedSource({ kind, label, reference: selectedRef, bl: selectedBL });
+    setPreparedSource({ kind, label, reference: selectedRef, bl: selectedBL,
+      ...(kind === 'template' && sharedContainerSelected ? { freightHouseId: freightBillingHouseId } : {}) });
     setSaveFeedback(null);
     setItems(lines);
     reviewHeading.current?.focus();
@@ -769,6 +865,7 @@ function CreateInvoice({
 
   const populateTemplate = () => {
     if (!selectedTemplate?.items?.length || !hasShipment || saveLoading) return;
+    if (sharedContainerSelected && !allocatedCharges) return;
     const term = selectedTemplate.netTerm ?? selectedTemplate.term;
     if (term != null && String(term).trim() && Number.isSafeInteger(Number(term)) && Number(term) >= 0) {
       setNetTerm(Number(term));
@@ -776,7 +873,7 @@ function CreateInvoice({
       due.setDate(due.getDate() + Number(term));
       setDueDate(due);
     }
-    prepareCharges("template", selectedTemplate.name || "Invoice template", selectedTemplate.items.map((item, index) => ({
+    prepareCharges("template", selectedTemplate.name || "Invoice template", (allocatedCharges ?? selectedTemplate.items).map((item, index) => ({
       id: index + 1,
       billingCode: item.billingCode || item.code || "",
       description: item.description || item.desc || "",
@@ -1130,7 +1227,9 @@ function CreateInvoice({
     [items],
   );
 
-  const canSave = isPrepared && !saveLoading && !saveFeedback?.success &&
+  const freightSelectionChanged = isPrepared && preparedSource?.freightHouseId != null &&
+    preparedSource.freightHouseId !== freightBillingHouseId;
+  const canSave = isPrepared && !saveLoading && !saveFeedback?.success && !freightSelectionChanged &&
     coerceNumber(selectedCustomerId) > 0 && invoicePostDate && invoiceDate && items.length > 0 &&
     items.every((line) => String(line.billingCode ?? "").trim() && String(line.description ?? "").trim() &&
       String(line.rate).trim() !== "" && Number.isFinite(Number(line.rate)) &&
@@ -1172,7 +1271,6 @@ function CreateInvoice({
         branch: userBranch || "",
         tbId: selectedMeta.recordId,
         tbName: selectedMeta.tbName,
-        invoiceNo: (invoiceNumber || "").toString().trim(),
         customerId: resolvedCustomerId,
         postDate: formatDateForAPI(invoicePostDate),
         invoiceDate: formatDateForAPI(invoiceDate),
@@ -1185,7 +1283,12 @@ function CreateInvoice({
 
       const response = await saveInvoice(apiPayload);
       if (!response?.success) throw new Error(response?.message || "Failed to save invoice");
-      setSaveFeedback({ success: true, message: response.message || "Invoice saved." });
+      const createdNumber = String(response?.data?.tInvohd?.fInvoiceNo ?? response?.data?.tInvohd?.FInvoiceNo ?? '').trim();
+      setInvoiceNumber(createdNumber);
+      setSaveFeedback({ success: true, message: createdNumber ? `Invoice ${createdNumber} created.` : response.message || "Invoice saved." });
+      if (sharedContainerSelected && billsCustomerFreight && preparedSource?.kind === 'template') {
+        setSavedFreightOwners((previous) => ({ ...previous, [freightGroupKey]: freightBillingHouseId }));
+      }
       if (typeof onCancel === "function") onCancel();
     } catch (error) {
       setSaveFeedback({ success: false, message: error?.response?.data?.message || error.message || "Could not save the invoice." });
@@ -1196,7 +1299,7 @@ function CreateInvoice({
 
   const internalCancel = () => {
     if (typeof onCancel === "function") onCancel();
-    else navigate("/invoices");
+    else navigate(lclContainer ? "/lcl-container-invoices" : "/invoices");
   };
 
   return (
@@ -1239,20 +1342,22 @@ function CreateInvoice({
             </div>
           </label>
           <label className="field">
-            <span>BL number</span>
+            <span>{lclContainer ? "HBL number" : "BL number"}</span>
             <select
               className="input-control"
               value={selectedBL || ""}
               onChange={(e) => handleBlChange(e.target.value)}
               disabled={refSearching || saveLoading || !blList.length}
             >
-              <option value="">Select BL</option>
+              <option value="">{lclContainer ? "Select HBL" : "Select BL"}</option>
               {blList.map((b) => (
                 <option key={b} value={b}>
-                  {b}
+                  {b}{blMeta[b]?.kind === "HBL" && (blMeta[b]?.customerName || blMeta[b]?.customerShort)
+                    ? ` — ${blMeta[b].customerName || blMeta[b].customerShort}` : ""}
                 </option>
               ))}
             </select>
+            {lclContainer && <small>Container rates and each HBL’s prepared charges are kept when you switch HBLs.</small>}
           </label>
         </form>
         {refLookupError && <div className="inline-error" role="alert">{refLookupError}</div>}
@@ -1267,7 +1372,7 @@ function CreateInvoice({
         <div className="billing-prepare-grid">
           <section className="billing-prepare-card" aria-labelledby="invoice-template-heading">
             <h4 id="invoice-template-heading">Populate from Template</h4>
-            <p>Use a saved invoice template for the Bill To customer.</p>
+            <p>Use a saved invoice template for the Bill To customer or LCL container charges for this BL.</p>
             <label className="field">
               <span>Invoice template</span>
               <select className="input-control" value={selectedTemplateId}
@@ -1280,9 +1385,53 @@ function CreateInvoice({
                 ))}
               </select>
             </label>
-            {hasShipment && !templateKey && <p>Choose Manual Entry to select a Bill To customer first.</p>}
+            {sharedContainerSelected && <div>
+              <p>
+              Per BL (USD): DOC H/C $50, Import Security Filing Fee $25, Customs Entry $90.
+              Fixed charges total $165 per selected HBL. Customer freight is billed on one HBL, with Ocean Freight and Trucking lines per container.
+              </p>
+              {customerGroup && <div>
+                <p>Customer HBLs: {customerGroup.bills.map((bill) => bill.number).join(', ')}.</p>
+                <label className="field">
+                  <span>HBL for this customer’s Ocean Freight and Trucking</span>
+                  <select className="input-control" value={freightBillingHouseId ?? ''}
+                    disabled={saveLoading || Boolean(savedFreightOwners[freightGroupKey])}
+                    onChange={(event) => setFreightBillingChoices((previous) => ({ ...previous,
+                      [freightGroupKey]: Number(event.target.value) }))}>
+                    {customerGroup.bills.map((bill) => <option key={bill.id} value={bill.id}>{bill.number}</option>)}
+                  </select>
+                </label>
+                <p>{billsCustomerFreight
+                  ? 'This HBL includes the combined freight for all of this customer’s HBLs in the shipment.'
+                  : 'This HBL receives fixed charges only. Ocean Freight and Trucking are assigned to the billing HBL above.'}</p>
+                {freightSelectionChanged && <p role="alert">The freight billing HBL changed. Populate Template to update this draft before saving.</p>}
+              </div>}
+              <p id="lcl-carton-source">Carton counts come from the shipment. Each container total sums all HBL cartons allocated to that container.</p>
+              {containerRows.length > 0 && <p>Master BL containers: {containerRows.length}.
+                Enter rates per container; rates stay available when you select another HBL in this shipment.</p>}
+              {containerRows.map((container) => <fieldset key={container.key} disabled={saveLoading}>
+                <legend>Container {container.number}</legend>
+                <p>Total container cartons: {container.totalCartons}. Customer cartons in this container: {container.blCartons}.
+                  Share: {(container.totalCartons > 0 ? container.blCartons / container.totalCartons * 100 : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}%.</p>
+                {container.blCartons === 0 && <p>No cartons for this customer in this container; no freight lines will be added for it.</p>}
+                {[
+                  ["oceanFreight", "Container Ocean Freight total (USD)"],
+                  ["trucking", "Container Trucking total (USD)"],
+                ].map(([field, label]) => <label className="field" key={field}>
+                  <span>{label}</span>
+                  <input className="input-control" type="number" min="0" step="any"
+                    value={containerCosts[container.key]?.[field] ?? ""}
+                    onChange={(event) => updateContainerCost(container.key, field, event.target.value)} />
+                </label>)}
+              </fieldset>)}
+              {allocationError ? <p>{allocationError}</p> : <p role="status">
+                This HBL: {billsCustomerFreight ? containerRows.filter((container) => container.blCartons > 0).length * 2 : 0} freight lines.
+                Total ${allocatedCharges.reduce((sum, line) => sum + line.rate * line.qty, 0).toFixed(2)}.
+              </p>}
+            </div>}
+            {hasShipment && !templateKey && <p>Select a Bill To customer in the invoice review to use saved customer templates.</p>}
             <button className="btn outline" type="button" onClick={populateTemplate}
-              disabled={!hasShipment || !selectedTemplate || templateLoading || saveLoading}>
+              disabled={!hasShipment || !selectedTemplate || templateLoading || saveLoading || Boolean(allocationError)}>
               {isPrepared ? "Replace Charges with Template" : "Populate Template"}
             </button>
             {currentTemplates?.error && <p className="inline-error" role="alert">{currentTemplates.error}</p>}
@@ -1501,10 +1650,12 @@ function CreateInvoice({
               type="text"
               autoComplete="off"
               spellCheck={false}
-              placeholder="Enter invoice #"
+              placeholder="Assigned automatically when created"
               value={invoiceNumber}
-              onChange={(e) => setInvoiceNumber(e.target.value)}
+              readOnly
+              aria-describedby="invoice-number-help"
             />
+            <small id="invoice-number-help">Generated automatically from the branch’s invoice numbering when you create the invoice.</small>
           </div>
         </div>
       </section>
@@ -1530,6 +1681,14 @@ function CreateInvoice({
         </header>
         <div className="line-table-wrapper" role="region" aria-label="Invoice charge lines" tabIndex={0}>
           <table className="line-table">
+            <colgroup>
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '48%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '10%' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Billing Code</th>
@@ -1647,7 +1806,9 @@ function CreateInvoice({
                       )}
                   </td>
                   <td>
-                    <input
+                    <textarea
+                      className="invoice-description"
+                      rows={2}
                       aria-label={"Description, line " + (index + 1)}
                       value={it.description}
                       onChange={(e) =>
