@@ -17,7 +17,10 @@ static class OceanMblExtraction
     {
         using var json = JsonDocument.Parse(output);
         var root = json.RootElement;
-        if (!root.TryGetProperty("shipments", out var shipments) || shipments.ValueKind != JsonValueKind.Array || shipments.GetArrayLength() is < 1 or > 20) return null;
+        if(root.TryGetProperty("complete",out var complete)&&complete.ValueKind!=JsonValueKind.True)return null;
+        if (!root.TryGetProperty("shipments", out var shipments) || shipments.ValueKind != JsonValueKind.Array || shipments.GetArrayLength()>20) return null;
+        var houseCount=0;
+        if(root.TryGetProperty("unassignedHouses",out var unassigned)){if(!ValidHouses(unassigned))return null;houseCount+=unassigned.GetArrayLength();}
         foreach (var shipment in shipments.EnumerateArray()) {
             var fields = shipment.GetProperty("fields");
             foreach (var field in fields.EnumerateObject()) {
@@ -39,9 +42,32 @@ static class OceanMblExtraction
                 if(string.IsNullOrWhiteSpace(container.GetProperty("fContainerNo").GetString()))return null;
             }
             if(shipment.GetProperty("warnings").ValueKind!=JsonValueKind.Array || shipment.GetProperty("warnings").GetArrayLength()>30 || shipment.GetProperty("warnings").EnumerateArray().Any(w=>w.ValueKind!=JsonValueKind.String||w.GetString()!.Length>1000))return null;
+            if(shipment.TryGetProperty("houses",out var houses)){if(!ValidHouses(houses))return null;houseCount+=houses.GetArrayLength();}
         }
-        return root.Clone();
+        return houseCount>30||shipments.GetArrayLength()==0&&houseCount==0?null:root.Clone();
     }
+    private static bool ValidHouses(JsonElement houses){
+        if(houses.ValueKind!=JsonValueKind.Array||houses.GetArrayLength()>30)return false;
+        var strings=new[]{"fHblno","fAmsblno","fIsfno","fCustRefNo","fReceiptPlace","fCommodity","fPunit","fMark","fMarkPkg","fDescription","fMarkGross","fMarkMeasure"};
+        var numbers=new[]{"fPkgs","fKgs","fLbs","fCbm"};
+        foreach(var house in houses.EnumerateArray()){
+            foreach(var field in house.GetProperty("fields").EnumerateObject()){
+                if(strings.Contains(field.Name)){if(field.Value.ValueKind is not(JsonValueKind.String or JsonValueKind.Null)||field.Value.GetString()?.Length>10000)return false;}
+                else if(numbers.Contains(field.Name)){if(!ValidCargo(field.Value,field.Name=="fPkgs"))return false;}
+                else return false;
+            }
+            if(string.IsNullOrWhiteSpace(house.GetProperty("fields").GetProperty("fHblno").GetString()))return false;
+            foreach(var party in house.GetProperty("parties").EnumerateObject())if(!new[]{"customerName","shipperName","consigneeName","notifyName","brokerName"}.Contains(party.Name)||party.Value.ValueKind is not(JsonValueKind.String or JsonValueKind.Null)||party.Value.GetString()?.Length>250)return false;
+            var containers=house.GetProperty("containers");if(containers.ValueKind!=JsonValueKind.Array||containers.GetArrayLength()>300)return false;
+            foreach(var row in containers.EnumerateArray()){
+                foreach(var field in row.EnumerateObject())if(field.Name=="containerNumber"){if(field.Value.ValueKind!=JsonValueKind.String||!Regex.IsMatch(field.Value.GetString()??"",@"^[A-Z]{4}\d{7}$"))return false;}else if(!numbers.Contains(field.Name)||!ValidCargo(field.Value,field.Name=="fPkgs"))return false;
+                if(!row.TryGetProperty("containerNumber",out _))return false;
+            }
+            var warnings=house.GetProperty("warnings");if(warnings.ValueKind!=JsonValueKind.Array||warnings.GetArrayLength()>30||warnings.EnumerateArray().Any(w=>w.ValueKind!=JsonValueKind.String||w.GetString()!.Length>1000))return false;
+        }
+        return true;
+    }
+    private static bool ValidCargo(JsonElement value,bool whole)=>value.ValueKind==JsonValueKind.Null||value.ValueKind==JsonValueKind.Number&&value.TryGetDecimal(out var number)&&number>=0&&number<=100000000&&(!whole||number==decimal.Truncate(number));
 
     // Only cell data is read. Macros, external links, formulas and embedded objects are never executed.
     public static string Workbook(Stream source)

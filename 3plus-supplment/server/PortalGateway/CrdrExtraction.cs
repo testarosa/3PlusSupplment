@@ -74,7 +74,7 @@ static class CrdrExtraction
                     model = deployment, store = false, instructions,
                     input = new[] { new { role = "user", content = new[] { document } } },
                     text = new { format = new { type = "json_schema", name = schemaName, strict = true, schema } },
-                    max_output_tokens = schemaName == "ocean_master_bill" ? 10000 : 5000
+                    max_output_tokens = schemaName == "ocean_master_bill" ? 24000 : 5000
                 });
 
                 using var response = await clients.CreateClient("azure-extraction").SendAsync(azureRequest, context.RequestAborted);
@@ -95,7 +95,7 @@ static class CrdrExtraction
                     draft = note with { Reconciliation = proposal };
                 }
                 return draft is null
-                    ? Error(422, schemaName == "ocean_master_bill" ? "No reliable master B/L was found. Upload its carrier B/L or an ISF sheet showing the master B/L number." : schemaName == "credit_debit_note"
+                    ? Error(422, schemaName == "ocean_master_bill" ? "A complete master/house extraction could not be verified. Check the document, or split files containing more than 30 house bills." : schemaName == "credit_debit_note"
                         ? "No reliable charges were found for one note. If the PDF contains several notes, split it and upload the separate files to CR/DR Batch."
                         : "No reliable charge lines were found. Check the document or enter charges manually.")
                     : Results.Ok(draft);

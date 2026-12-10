@@ -10,7 +10,7 @@ public sealed class OceanCompanyMappingConflictException : Exception;
 public sealed class OceanCompanyMappings(string plusConnection)
 {
     public static string Normalize(string value)=>string.Concat(value.Normalize(NormalizationForm.FormD).Where(char.IsLetterOrDigit)).ToUpperInvariant();
-    public static bool ValidType(string? type)=>type is "agent" or "carrier";
+    public static bool ValidType(string? type)=>type is "agent" or "carrier" or "customer" or "shipper" or "consignee" or "notify" or "broker";
     public static void Validate(string? type,string? name) {
         if(!ValidType(type)||string.IsNullOrWhiteSpace(name)||name.Length>250||Normalize(name).Length is <2 or >250)
             throw new InboundValidationException("Choose a company type and a source company name of 2 to 250 characters.");

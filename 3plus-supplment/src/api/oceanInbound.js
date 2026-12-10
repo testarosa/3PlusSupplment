@@ -19,7 +19,7 @@ export async function extractOceanMblDocument(file,signal){
  if(!PORTAL_API_PATH)throw Error('Use AI extraction from the signed-in HTTPS portal.')
  const mime=/\.xlsx$/i.test(file.name)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\.pdf$/i.test(file.name)?'application/pdf':/\.png$/i.test(file.name)?'image/png':'image/jpeg'
  const {data}=await axios.post(PORTAL_API_PATH+'/ocean-inbound-ai/extract',file,{headers:{'Content-Type':mime},timeout:120000,signal})
- if(!Array.isArray(data?.shipments)||!data.shipments.length)throw Error('No master B/L found.')
+ if(!Array.isArray(data?.shipments)||(!data.shipments.length&&!data.unassignedHouses?.length))throw Error('No master or house B/L found.')
  return data
 }
 

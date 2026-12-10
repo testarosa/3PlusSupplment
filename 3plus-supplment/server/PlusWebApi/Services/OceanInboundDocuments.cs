@@ -47,6 +47,7 @@ public sealed class OceanInboundDocuments(PlusDbContext db)
     public object Schema() => OceanInboundSchema.Tables.ToDictionary(pair=>pair.Key,pair=>pair.Value.Fields.Select(field=>new {
         field.Name, field.Label, field.Kind, field.Section, field.Required, field.ReadOnly,
         companion=field.CompanionName, field.Choices, maxLength=db.Model.FindEntityType(pair.Value.Type)?.FindProperty(field.Property)?.GetMaxLength(),
+        companionMaxLength=field.Companion is null?null:db.Model.FindEntityType(pair.Value.Type)?.FindProperty(field.Companion)?.GetMaxLength(),
     }).ToArray());
     public static Dictionary<string,JsonElement> Pick(object entity, InboundField[] fields)
     {

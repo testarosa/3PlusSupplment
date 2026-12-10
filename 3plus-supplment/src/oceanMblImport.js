@@ -1,4 +1,5 @@
 import {newInboundRow} from './oceanInboundData.js'
+import {groupHouseSources} from './oceanHblImport.js'
 export const mblImportFields=['fMblno','fAgentRefNo','fmCommodity','fVessel','fVoyage','fLoadingPort','fDisCharge','fFinalDest','fEtd','fEta','fFeta','fLclfcl','fMoveType']
 export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'')
 export const sameMappingSource=(a,b)=>String(a??'').trim()===String(b??'').trim()
@@ -7,8 +8,9 @@ export function groupMblExtractions(results){
  const groups=new Map()
  for(const {name,data} of results)for(const shipment of data.shipments||[]){
   const key=mblKey(shipment.fields?.fMblno);if(!key)continue
-  if(!groups.has(key))groups.set(key,{key,number:shipment.fields.fMblno,values:{},containers:new Map(),sources:[],warnings:[]})
+  if(!groups.has(key))groups.set(key,{key,number:shipment.fields.fMblno,values:{},containers:new Map(),sources:[],warnings:[],houseSources:[]})
   const group=groups.get(key);if(!group.sources.includes(name))group.sources.push(name)
+  group.houseSources.push(...(shipment.houses||[]).map(house=>({name,house})))
   for(const field of [...mblImportFields,'shipperName','carrierName']){
    const value=mblImportFields.includes(field)?shipment.fields[field]:shipment[field]
    if(typeof value!=='string'||!value.trim())continue
@@ -23,7 +25,7 @@ export function groupMblExtractions(results){
   }
   group.warnings.push(...(shipment.warnings||[]).map(w=>`${name}: ${w}`))
  }
- return [...groups.values()].map(group=>({...group,containers:[...group.containers.values()]}))
+ return [...groups.values()].map(group=>({...group,houses:groupHouseSources(group.houseSources),containers:[...group.containers.values()]}))
 }
 export function applyMblImport(document,schema,{fields,agent,carrier,containers,locations={},companySources}){
  if(document.master.fields.fMblno&&mblKey(document.master.fields.fMblno)!==mblKey(fields.fMblno||document.master.fields.fMblno))throw Error('This is a different master B/L. Open New master B/L to import that shipment.')

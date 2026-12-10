@@ -29,6 +29,7 @@ if(args.Contains("--sql")){
  try{await OceanCompanyMappings.Save(sql,tx,"agent",source,300,"THIRD","THIRD",null,"TEST",default);throw new Exception("Expected conflict");}catch(OceanCompanyMappingConflictException){passed++;}
  var updated=await OceanCompanyMappings.Save(sql,tx,"agent",source,300,"THIRD","THIRD",agent.Version,"TEST",default);Check(updated.Version==2&&updated.PlusCompanyId==300,"Explicit replacements increment version");
  try{await OceanCompanyMappings.Save(sql,tx,"agent",source,400,"FOURTH","FOURTH",agent.Version,"TEST",default);throw new Exception("Expected conflict");}catch(OceanCompanyMappingConflictException){passed++;}
+ var customer=await OceanCompanyMappings.Save(sql,tx,"customer",source,300,"CUSTOMER","CUSTOMER",null,"TEST",default);Check(customer.Id!=agent.Id&&customer.Id!=carrier.Id,"House party aliases remain separate from master roles");
  await tx.RollbackAsync();await using var count=new SqlCommand("SELECT COUNT(*) FROM dbo.OceanCompanyMapping WHERE SourceName=@source",sql);count.Parameters.AddWithValue("@source",source);Check(Convert.ToInt32(await count.ExecuteScalarAsync())==0,"All integration test mappings rolled back");
 }
 Console.WriteLine($"Company mapping checks: {passed} passed.");

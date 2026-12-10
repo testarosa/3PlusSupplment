@@ -1,0 +1,28 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {groupHouseSources,unassignedHouseSources,applyReviewedHouses} from '../src/oceanHblImport.js'
+import {groupMblExtractions} from '../src/oceanMblImport.js'
+const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCommodity',kind:'text',maxLength:100},{name:'fCustomer',kind:'company'},{name:'fShipper',kind:'company',companion:'fSname',companionMaxLength:50}],container:[{name:'fContainerNo'}],allocation:[{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCbm',kind:'number'}]}
+const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
+const review=(number,pkgs)=>({include:true,fields:{fHblno:number,fPkgs:pkgs,fKgs:0},partyNames:{shipperName:'ECOPLASTIC'},companies:{},containers:[{include:true,containerNumber:'TEMU7664809',fPkgs:pkgs,fKgs:0}]})
+test('two houses share one master container with separate amounts and stable allocations',()=>{
+ const original=doc(),next=applyReviewedHouses(original,schema,[review('H1',18),review('H2',18)])
+ assert.equal(next.houses.length,2);assert.equal(next.containers.length,1);assert.equal(next.houses[0].containers[0].containerKey,'c1');assert.equal(next.houses[1].containers[0].containerKey,'c1');assert.equal(next.houses[0].fields.fPkgs,18);assert.equal(next.houses[1].fields.fPkgs,18);assert.equal(next.houses[0].fields.fKgs,0);assert.equal(next.houses[0].fields.fSname,'ECOPLASTIC');assert.equal(original.houses.length,0);assert.equal(next.charges,original.charges)
+})
+test('HBL source duplicates retain conflicting quantities without summing them; unlinked houses stay separate',()=>{
+ const h=pkgs=>({fields:{fHblno:'H1',fPkgs:pkgs},parties:{},containers:[],warnings:[]})
+ const sources=[{name:'A',house:h(18)},{name:'B',house:h(20)}];const groups=groupHouseSources(sources);assert.equal(groups.length,1);assert.deepEqual(groups[0].values.fPkgs.map(v=>v.value),[18,20])
+ const results=[{name:'A',data:{shipments:[{fields:{fMblno:'MASTER'},houses:[h(18)],containers:[]}],unassignedHouses:[h(20)]}}];assert.equal(groupMblExtractions(results)[0].houses.length,1);assert.equal(unassignedHouseSources(results).length,1)
+})
+test('existing houses, missing containers and excess allocations reject atomically',()=>{
+ const original=doc();original.houses=[{key:'old',fields:{fHblno:'H1'},containers:[],goods:[],charges:[]}]
+ assert.throws(()=>applyReviewedHouses(original,schema,[review('H1',18)]),/already exists/)
+ const missing=review('H2',18);missing.containers[0].containerNumber='TEMU7073391';assert.throws(()=>applyReviewedHouses(original,schema,[missing]),/not on the master/);assert.equal(original.containers.length,1)
+ missing.addMissingContainers=true;const next=applyReviewedHouses(original,schema,[missing]);assert.equal(next.containers.length,2);assert.equal(next.houses[1].containers[0].containerKey,next.containers[1].key)
+ const excess=review('H3',18);excess.containers[0].fPkgs=19;assert.throws(()=>applyReviewedHouses(original,schema,[excess]),/exceeds the house total/)
+})
+test('customer mapping must match its source; excluded houses do not alter the document',()=>{
+ const original=doc(),item=review('H1',18);item.partyNames.customerName='BUYER';assert.throws(()=>applyReviewedHouses(original,schema,[item]),/PLUS customer/)
+ item.companies.customer={id:123,name:'PLUS BUYER',sourceName:'OTHER'};assert.throws(()=>applyReviewedHouses(original,schema,[item]),/map the current customer/)
+ item.companies.customer.sourceName='BUYER';const next=applyReviewedHouses(original,schema,[item]);assert.equal(next.houses[0].fields.fCustomer,123);assert.equal(next.companies[123],'PLUS BUYER');item.include=false;assert.equal(applyReviewedHouses(original,schema,[item]).houses.length,0)
+})
