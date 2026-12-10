@@ -37,3 +37,12 @@ test('customer defaults to consignee, keeps explicit customer and supports opera
  item=changeHouseParty(item,'consigneeName','OTHER');assert.equal(item.partyNames.customerName,'OTHER');assert.equal(item.companies.consignee,null)
  item=changeHouseParty(item,'customerName','SEPARATE');item=changeHouseParty(item,'consigneeName','NEXT');assert.equal(item.partyNames.customerName,'SEPARATE');assert.equal(item.customerFromConsignee,false)
 })
+
+test('multiline house B/L body survives grouping and applying without flattening goods or marks',()=>{
+ const fields={fHblno:'H1',fMark:'ECOPLASTIC\nMARK TWO',fMarkPkg:'C/T : 18 PKG',fDescription:"SHIPPER'S LOAD & COUNT & SEALED.\nSAID TO CONTAIN:\nPARTS AND ACCESSORIES OF THE MOTOR VEHICLES.\nGARNISH FENDER SIDE, RH\nCOVER ASSY-CONSOLE UPR."}
+ const grouped=groupHouseSources([{name:'house.pdf',house:{fields,parties:{},containers:[],warnings:[]}}])[0]
+ assert.equal(grouped.values.fDescription[0].value,fields.fDescription)
+ const bodySchema={...schema,house:[...schema.house,...['fMark','fMarkPkg','fDescription'].map(name=>({name,kind:'textarea',maxLength:800}))]}
+ const next=applyReviewedHouses(doc(),bodySchema,[{include:true,fields,partyNames:{},companies:{},containers:[]}])
+ for(const name of ['fMark','fMarkPkg','fDescription'])assert.equal(next.houses[0].fields[name],fields[name])
+})
