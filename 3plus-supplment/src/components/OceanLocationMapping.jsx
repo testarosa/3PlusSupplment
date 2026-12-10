@@ -29,12 +29,12 @@ export default function OceanLocationMapping({sourceName,locationType,label,Look
   <button type="button" className="oi-button" disabled={disabled||busy||saving} onClick={()=>setOpen(true)}>{confirmed?'Change':'Map'} {label}</button>
   {error&&!open&&<p role="alert" className="oi-alert">{error}<button type="button" className="oi-button" disabled={disabled||saving} onClick={()=>setReload(v=>v+1)}>Reload match</button></p>}
   <dialog ref={dialog} className="oi-location-dialog" aria-labelledby={title} onCancel={event=>{event.preventDefault();close()}}>
-   <h3 id={title}>Map {label.toLowerCase()}</h3><p>{company?'Company':'Location'} on document: <strong>{sourceName}</strong></p><p>Select the matching PLUS {entity}. This mapping will be reused for future {company?locationType+' names':locationType==='destination'?'final destinations':locationType+' ports'} with this source name.</p>
+   <h3 id={title}>Map {label.toLowerCase()}</h3><div className="oi-location-dialog-body"><p>{company?'Company':'Location'} on document: <strong>{sourceName}</strong></p><p>Select the matching PLUS {entity}. This mapping will be reused for future {company?locationType+' names':locationType==='destination'?'final destinations':locationType+' ports'} with this source name.</p>
    <label className="oi-field"><span>PLUS {entity} · {company?'company name':'city or code'}</span><Lookup port={!company} company={company} disabled={disabled||busy||saving} value={port?.name||text} onSelect={(option,value)=>{setPort(option);setText(option?.name||value||'');setConfirmed(false);callback.current(null)}}/></label>
    {port&&<p>Selected: <strong>{port.name}</strong> · {company?port.fullName:port.code} · ID {port.id}</p>}
    {result?.candidates?.length>0&&<div className="oi-location-candidates">{result.candidates.map(option=><button className="oi-button" type="button" key={option.id} disabled={disabled||saving} onClick={()=>{setPort(option);setText(option.name);setConfirmed(false);callback.current(null)}}>{option.name} · {company?(option.fullName||'ID '+option.id):option.code}</button>)}</div>}
    {error&&<p role="alert" className="oi-alert">{error}<button type="button" className="oi-button" disabled={saving||disabled} onClick={()=>setReload(v=>v+1)}>Reload match</button></p>}
-   <div className="oi-ai-footer"><button className="oi-button" type="button" disabled={saving} onClick={close}>Cancel</button><button className="oi-button oi-primary" type="button" disabled={!port?.id||disabled||busy||saving} onClick={confirm}>{saving?'Saving mapping…':'Confirm and remember mapping'}</button></div>
+   </div><div className="oi-ai-footer"><button className="oi-button" type="button" disabled={saving} onClick={close}>Cancel</button><button className="oi-button oi-primary" type="button" disabled={!port?.id||disabled||busy||saving} onClick={confirm}>{saving?'Saving mapping…':'Confirm and remember mapping'}</button></div>
   </dialog>
  </div>
 }
