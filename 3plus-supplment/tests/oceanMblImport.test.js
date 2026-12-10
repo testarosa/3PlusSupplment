@@ -43,3 +43,11 @@ test('house uploads preserve houses and association without contributing master 
  const result=houseUploadExtraction(original)
  assert.equal(result.shipments.length,1);assert.deepEqual(result.shipments[0].fields,{fMblno:'M1'});assert.equal(result.shipments[0].shipperName,null);assert.equal(result.shipments[0].carrierName,null);assert.deepEqual(result.shipments[0].containers,[]);assert.deepEqual(result.shipments[0].houses,[house]);assert.deepEqual(result.unassignedHouses,[house]);assert.equal(original.shipments[0].fields.fVessel,'HOUSE VESSEL')
 })
+
+test('explicit CY/DOOR from master extraction applies through reviewed move type choices',()=>{
+ const draft=document(),moveSchema={...schema,master:[...schema.master,{name:'fMoveType',kind:'select',maxLength:15,choices:['CY/CY|CY / CY','CY/DOOR|CY / DOOR','DOOR|Door']}]}
+ const groups=groupMblExtractions([{name:'master.pdf',data:{shipments:[{fields:{fMblno:'EGLV123',fMoveType:'CY/DOOR'},containers:[]}]}}])
+ assert.equal(groups[0].values.fMoveType[0].value,'CY/DOOR')
+ const applied=applyMblImport(draft,moveSchema,{fields:{fMoveType:'CY/DOOR'},containers:[]})
+ assert.equal(applied.master.fields.fMoveType,'CY/DOOR');assert.equal(draft.master.fields.fMoveType,undefined)
+})

@@ -29,7 +29,7 @@ public static class OceanInboundSchema
         F("FFeederVessel", "Pre-carriage by", "Locations & operations"), F("FCylocation", "CY location", "Locations & operations", "company"),
         F("FCfslocation", "CFS location", "Locations & operations", "company"), F("FEmptyRtn", "Container return place", "Locations & operations", "company"),
         F("FLclfcl", "Load type", "Locations & operations", "select", choices:["F|FCL", "L|LCL / Other", "O|Consolidated"]),
-        F("FMoveType", "Move type", "Locations & operations", "select", choices:["CY/CY|CY / CY", "CY/CFS|CY / CFS", "CFS/CY|CFS / CY", "CFS/CFS|CFS / CFS", "DOOR|Door"]),
+        F("FMoveType", "Move type", "Locations & operations", "select", choices:["CY/CY|CY / CY", "CY/DOOR|CY / DOOR", "CY/CFS|CY / CFS", "CFS/CY|CFS / CY", "CFS/CFS|CFS / CFS", "DOOR|Door"]),
         F("FProfitShare", "Profit share (%)", "Locations & operations", "number"), F("FEbl", "Electronic B/L", "Release & status", "flag"),
         F("FExpRls", "Express release", "Release & status", "flag"), F("FRlsdate", "Release date", "Release & status", "date"),
         F("FPostDate", "Post date", "Release & status", "date"), F("FFileClosed", "Closed", "Release & status", "flag"),
