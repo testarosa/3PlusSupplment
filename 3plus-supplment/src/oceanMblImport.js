@@ -2,6 +2,7 @@ import {newInboundRow} from './oceanInboundData.js'
 import {groupHouseSources} from './oceanHblImport.js'
 export const mblImportFields=['fMblno','fAgentRefNo','fmCommodity','fVessel','fVoyage','fLoadingPort','fDisCharge','fFinalDest','fEtd','fEta','fFeta','fLclfcl','fMoveType']
 export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'')
+export const normalizeMblMoveType=value=>typeof value==='string'&&/^CY\s*\/\s*DOOR$/i.test(value.trim())?'DOOR':value
 export const sameMappingSource=(a,b)=>String(a??'').trim()===String(b??'').trim()
 export const mblLocationFields={fLoadingPort:{type:'loading',id:'fLcode'},fDisCharge:{type:'discharge',id:'fDcode'},fFinalDest:{type:'destination',id:'fFcode'}}
 export function groupMblExtractions(results){
@@ -12,7 +13,7 @@ export function groupMblExtractions(results){
   const group=groups.get(key);if(!group.sources.includes(name))group.sources.push(name)
   group.houseSources.push(...(shipment.houses||[]).map(house=>({name,house})))
   for(const field of [...mblImportFields,'shipperName','carrierName']){
-   const value=mblImportFields.includes(field)?shipment.fields[field]:shipment[field]
+   const raw=mblImportFields.includes(field)?shipment.fields[field]:shipment[field],value=field==='fMoveType'?normalizeMblMoveType(raw):raw
    if(typeof value!=='string'||!value.trim())continue
    const values=group.values[field]??=[];if(!values.some(option=>option.value===value.trim()))values.push({value:value.trim(),source:name})
   }
@@ -32,7 +33,7 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
  const changes={}
  for(const field of schema.master){
   if(!mblImportFields.includes(field.name)||!Object.hasOwn(fields,field.name))continue
-  let value=String(fields[field.name]??'').trim();if(!value)continue
+  let value=String((field.name==='fMoveType'?normalizeMblMoveType(fields[field.name]):fields[field.name])??'').trim();if(!value)continue
   if(mblLocationFields[field.name]){
    const location=locations[field.name]
    if(!location?.id||!sameMappingSource(location.sourceName,value))throw Error(`Map ${field.label} to a PLUS location before applying.`)
