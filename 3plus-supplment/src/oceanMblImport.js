@@ -65,3 +65,6 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
  if(next.length>300)throw Error('A master B/L supports at most 300 containers.')
  return {...document,master:{...document.master,fields:{...document.master.fields,...changes}},companies,bondNumbers,containers:next}
 }
+
+// House documents contribute house records and their printed master association only.
+export function houseUploadExtraction(data){return {...data,shipments:(data.shipments||[]).filter(row=>row.houses?.length).map(row=>({...row,fields:{fMblno:row.fields?.fMblno||null},shipperName:null,carrierName:null,containers:[]}))}}

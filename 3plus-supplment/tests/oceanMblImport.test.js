@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {groupMblExtractions,applyMblImport} from '../src/oceanMblImport.js'
+import {groupMblExtractions,applyMblImport,houseUploadExtraction} from '../src/oceanMblImport.js'
 const schema={master:['fMblno','fVessel','fLoadingPort','fEtd'].map(name=>({name,kind:name==='fEtd'?'date':'text',maxLength:100})),container:[{name:'fContainerNo'},{name:'fConType'},{name:'fSealNo'},{name:'fPkgs',kind:'number'}]}
 const document=()=>({master:{id:12,key:'m12',fields:{fMblno:'EGLV123',fAgent:5,fCarrier:6,fVessel:'OLD',fLoadingPort:'OLD PORT',fLcode:99}},containers:[],houses:[{id:3}],charges:[{id:4}],companies:{5:'Existing'},bondNumbers:{}})
 test('sources group by master, retain conflicts and never combine unrelated MBLs',()=>{
@@ -35,4 +35,11 @@ test('company mappings apply IDs and names together and reject stale non-Latin s
  assert.equal(next.master.fields.fAgent,88);assert.equal(next.master.fields.fCarrier,99);assert.equal(next.companies[88],'PLUS AGENT');assert.equal(next.bondNumbers[99],'BOND')
  assert.throws(()=>applyMblImport(old,schema,{fields:{},agent:{id:88,name:'PLUS AGENT',sourceName:'서울 물류'},companySources:{agent:'부산 물류'}}),/current agent/)
  assert.equal(old.master.fields.fAgent,5)
+})
+
+test('house uploads preserve houses and association without contributing master fields or containers',()=>{
+ const house={fields:{fHblno:'H1'}}
+ const original={shipments:[{fields:{fMblno:'M1',fVessel:'HOUSE VESSEL'},shipperName:'HOUSE SHIPPER',carrierName:'HOUSE CARRIER',containers:[{fContainerNo:'ABCD1234567'}],houses:[house]},{fields:{fMblno:'EMPTY'},houses:[]}],unassignedHouses:[house],complete:true}
+ const result=houseUploadExtraction(original)
+ assert.equal(result.shipments.length,1);assert.deepEqual(result.shipments[0].fields,{fMblno:'M1'});assert.equal(result.shipments[0].shipperName,null);assert.equal(result.shipments[0].carrierName,null);assert.deepEqual(result.shipments[0].containers,[]);assert.deepEqual(result.shipments[0].houses,[house]);assert.deepEqual(result.unassignedHouses,[house]);assert.equal(original.shipments[0].fields.fVessel,'HOUSE VESSEL')
 })
