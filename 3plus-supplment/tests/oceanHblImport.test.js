@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {groupHouseSources,unassignedHouseSources,applyReviewedHouses} from '../src/oceanHblImport.js'
+import {groupHouseSources,unassignedHouseSources,applyReviewedHouses,initialHouseParties,changeHouseParty} from '../src/oceanHblImport.js'
 import {groupMblExtractions} from '../src/oceanMblImport.js'
 const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCommodity',kind:'text',maxLength:100},{name:'fCustomer',kind:'company'},{name:'fShipper',kind:'company',companion:'fSname',companionMaxLength:50}],container:[{name:'fContainerNo'}],allocation:[{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCbm',kind:'number'}]}
 const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
@@ -25,4 +25,15 @@ test('customer mapping must match its source; excluded houses do not alter the d
  const original=doc(),item=review('H1',18);item.partyNames.customerName='BUYER';assert.throws(()=>applyReviewedHouses(original,schema,[item]),/PLUS customer/)
  item.companies.customer={id:123,name:'PLUS BUYER',sourceName:'OTHER'};assert.throws(()=>applyReviewedHouses(original,schema,[item]),/map the current customer/)
  item.companies.customer.sourceName='BUYER';const next=applyReviewedHouses(original,schema,[item]);assert.equal(next.houses[0].fields.fCustomer,123);assert.equal(next.companies[123],'PLUS BUYER');item.include=false;assert.equal(applyReviewedHouses(original,schema,[item]).houses.length,0)
+})
+
+test('customer defaults to consignee, keeps explicit customer and supports operator override',()=>{
+ const parties={consigneeName:[{value:'BUYER'}]},initial=initialHouseParties(parties)
+ assert.equal(initial.partyNames.customerName,'BUYER');assert.equal(initial.customerFromConsignee,true)
+ assert.equal(initialHouseParties({...parties,customerName:[{value:'BILL TO'}]}).partyNames.customerName,'BILL TO')
+ assert.equal(initialHouseParties({consigneeName:[{value:'A'},{value:'B'}]}).partyNames.customerName,'')
+ let item={...review('H1',18),...initial,companies:{consignee:{id:123,name:'BUYER',sourceName:'BUYER'}}}
+ assert.equal(applyReviewedHouses(doc(),schema,[item]).houses[0].fields.fCustomer,123)
+ item=changeHouseParty(item,'consigneeName','OTHER');assert.equal(item.partyNames.customerName,'OTHER');assert.equal(item.companies.consignee,null)
+ item=changeHouseParty(item,'customerName','SEPARATE');item=changeHouseParty(item,'consigneeName','NEXT');assert.equal(item.partyNames.customerName,'SEPARATE');assert.equal(item.customerFromConsignee,false)
 })

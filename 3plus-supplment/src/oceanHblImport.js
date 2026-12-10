@@ -2,6 +2,18 @@ import {newInboundHouse,newInboundRow} from './oceanInboundData.js'
 export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure']
 export const housePartyFields={customer:{name:'customerName',id:'fCustomer'},shipper:{name:'shipperName',id:'fShipper',companion:'fSname'},consignee:{name:'consigneeName',id:'fConsignee',companion:'fCname'},notify:{name:'notifyName',id:'fNotify',companion:'fNname'},broker:{name:'brokerName',id:'fBroker',companion:'fBname'}}
 export const houseBillKey=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'')
+export function initialHouseParties(parties){
+ const partyNames=Object.fromEntries(Object.entries(parties).map(([name,options])=>[name,options.length===1?options[0].value:'']))
+ const customerFromConsignee=!parties.customerName?.length
+ if(customerFromConsignee)partyNames.customerName=partyNames.consigneeName||''
+ return {partyNames,customerFromConsignee}
+}
+export function changeHouseParty(review,name,value){
+ const partyNames={...review.partyNames,[name]:value},companies={...review.companies}
+ const role=Object.keys(housePartyFields).find(role=>housePartyFields[role].name===name);if(role)companies[role]=null
+ if(name==='consigneeName'&&review.customerFromConsignee){partyNames.customerName=value;companies.customer=null}
+ return {...review,partyNames,companies,customerFromConsignee:name==='customerName'?false:review.customerFromConsignee}
+}
 export function groupHouseSources(sources){
  const groups=new Map()
  const add=(target,key,value,source)=>{if(value==null||String(value).trim()==='')return;const list=target[key]??=[];if(!list.some(item=>item.value===value))list.push({value,source})}
@@ -31,7 +43,7 @@ export function applyReviewedHouses(document,schema,reviews){
    house.fields[field.name]=field.kind==='number'?Number(value):String(value).trim()
   }
   for(const [role,field] of Object.entries(housePartyFields)){
-   const source=String(review.partyNames?.[field.name]||'').trim(),company=review.companies?.[role]
+   const source=String(review.partyNames?.[field.name]||'').trim(),company=review.companies?.[role]||(role==='customer'&&review.customerFromConsignee&&source===String(review.partyNames?.consigneeName||'').trim()?review.companies?.consignee:null)
    const companionMax=schema.house.find(f=>f.name===field.id)?.companionMaxLength
    if(field.companion&&source){house.fields[field.companion]=source;if(!company?.id&&companionMax>0&&source.length>companionMax)throw Error(`${number}: ${role} name exceeds ${companionMax} characters. Edit it or map a PLUS company.`)}
    if(company?.id){if(String(company.sourceName||'').trim()!==source)throw Error(`${number}: map the current ${role} name again.`);house.fields[field.id]=company.id;if(field.companion){if(companionMax>0&&company.name.length>companionMax)throw Error(`${number}: selected PLUS ${role} name exceeds the house field limit.`);house.fields[field.companion]=company.name}companies[company.id]=company.name;bondNumbers[company.id]=company.bondNumber||''}
