@@ -40,6 +40,9 @@ static class CrdrExtraction
         {
             if (!configured) return Error(503, "3Plus AI extraction is not configured on this server.");
             var request = context.Request;
+            var documentType = request.Query["documentType"].ToString();
+            if (schemaName == "ocean_master_bill" && documentType is not ("" or "master" or "house")) return Error(400, "Choose master or house document type.");
+            var extractionInstructions = schemaName == "ocean_master_bill" ? OceanMblExtraction.Instructions(instructions ?? "", documentType) : instructions;
             var mime = request.ContentType?.ToLowerInvariant() ?? "";
             var workbook = schemaName == "ocean_master_bill" && mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             var signature = workbook ? "PK"u8.ToArray() : Signatures.GetValueOrDefault(mime);
@@ -71,7 +74,7 @@ static class CrdrExtraction
                 azureRequest.Headers.Add("api-key", key!);
                 azureRequest.Content = JsonContent.Create(new
                 {
-                    model = deployment, store = false, instructions,
+                    model = deployment, store = false, instructions = extractionInstructions,
                     input = new[] { new { role = "user", content = new[] { document } } },
                     text = new { format = new { type = "json_schema", name = schemaName, strict = true, schema } },
                     max_output_tokens = schemaName == "ocean_master_bill" ? 24000 : 5000

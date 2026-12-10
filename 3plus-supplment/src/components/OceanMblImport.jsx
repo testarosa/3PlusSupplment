@@ -22,7 +22,7 @@ export default function OceanMblImport({document,schema,disabled,Lookup,onApply,
   const found=[],failed=[]
   try{for(let i=0;i<uploads.length;i++){
    const {file,kind}=uploads[i];setProgress(`Reading ${i+1} of ${uploads.length}: ${file.name}`)
-   try{const data=await extractFile(file,controller.current.signal)
+   try{const data=await extractFile(file,controller.current.signal,kind)
     if(!Array.isArray(data?.shipments)||(!data.shipments.length&&!data.unassignedHouses?.length))throw Error('No master or house B/L found.')
     if(kind==='master'&&groupMblExtractions([{name:file.name,data}]).length!==1)throw Error('Choose a document containing one Master B/L. Upload House B/Ls in the separate House B/L area.');if(kind==='house'&&!data.shipments.some(row=>row.houses?.length)&&!data.unassignedHouses?.length)throw Error('No House B/L found. Upload house bills or ISF sheets in the House B/L area.');found.push({name:file.name,data:kind==='house'?houseUploadExtraction(data):data})
    }catch(e){if(controller.current.signal.aborted)break;failed.push(`${file.name}: ${oceanInboundError(e)}`)}
