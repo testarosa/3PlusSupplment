@@ -640,7 +640,7 @@ function CreateCrdr({ initialData = {}, title = "Create CRDR", onCancel = null, 
 
 	return (
 		<div className="create-invoice-page crdr-create-page" ref={workspaceRef}>
-            {mappingPrompt && <CrdrAgentMappingDialog {...mappingPrompt} />}
+            {mappingPrompt && <CrdrAgentMappingDialog key={mappingPrompt.promptId} {...mappingPrompt} />}
             {reconciliationPrompt.dialog}
 			<section className="panel invoice-hero">
 				<div className="hero-copy">

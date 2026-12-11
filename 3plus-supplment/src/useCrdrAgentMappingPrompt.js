@@ -6,7 +6,7 @@ export function hasMappedCrdrAgent(mapping) {
 
 export function useCrdrAgentMappingPrompt() {
   const [prompt, setPrompt] = useState(null)
-  const pending = useRef(null)
+  const pending = useRef(null), sequence = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -21,7 +21,7 @@ export function useCrdrAgentMappingPrompt() {
       const finish = (updated) => { clear(); resolve(updated) }
       pending.current = { abort }
       signal.addEventListener('abort', abort, { once: true })
-      setPrompt({ draft, fileName, onSave: finish, onSkip: () => finish(draft) })
+      setPrompt({ promptId:++sequence.current, draft, fileName, onSave: finish, onSkip: () => finish(draft) })
     })
   }
   return { prompt, requestMapping }

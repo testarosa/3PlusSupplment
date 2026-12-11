@@ -3,8 +3,9 @@ import {extractOceanMblDocument,oceanInboundError} from '../api/oceanInbound'
 import OceanLocationMapping from './OceanLocationMapping'
 import OceanCompanyMapping from './OceanCompanyMapping'
 import OceanHouseImportReview from './OceanHouseImportReview'
+import {extractOceanBillUploads} from '../oceanBillExtraction.js'
 import {applyReviewedHouses,groupHouseSources,unassignedHouseSources} from '../oceanHblImport.js'
-import {applyMblImport,groupMblExtractions,mblImportFields,mblLocationFields,mblKey,sameMappingSource,houseUploadExtraction} from '../oceanMblImport.js'
+import {applyMblImport,groupMblExtractions,mblImportFields,mblLocationFields,mblKey,sameMappingSource} from '../oceanMblImport.js'
 
 export default function OceanMblImport({document,schema,disabled,Lookup,onApply,extractFile=extractOceanMblDocument}){
  const [files,setFiles]=useState([]),[masterFiles,setMasterFiles]=useState([]),[busy,setBusy]=useState(false),[progress,setProgress]=useState(''),[error,setError]=useState(''),[results,setResults]=useState([]),[failures,setFailures]=useState([]),[selected,setSelected]=useState(''),[choices,setChoices]=useState({}),[agent,setAgent]=useState(null),[agentText,setAgentText]=useState(''),[carrier,setCarrier]=useState(null),[carrierText,setCarrierText]=useState(''),[useAgent,setUseAgent]=useState(true),[useCarrier,setUseCarrier]=useState(true),[containers,setContainers]=useState({}),[applied,setApplied]=useState(false),[locations,setLocations]=useState({}),[dragging,setDragging]=useState(false),[manualMaster,setManualMaster]=useState(''),[houseReviews,setHouseReviews]=useState([])
@@ -20,16 +21,11 @@ export default function OceanMblImport({document,schema,disabled,Lookup,onApply,
  async function extract(){
   const uploads=[...masterFiles.map(file=>({file,kind:'master'})),...files.map(file=>({file,kind:'house'}))];if(lock.current||!uploads.length)return
   lock.current=true;controller.current=new AbortController();setBusy(true);setError('');setResults([]);setFailures([]);setSelected('');setApplied(false);setHouseReviews([])
-  const found=[],failed=[]
-  try{for(let i=0;i<uploads.length;i++){
-   const {file,kind}=uploads[i];setProgress(`Reading ${i+1} of ${uploads.length}: ${file.name}`)
-   try{const data=await extractFile(file,controller.current.signal,kind)
-    if(!Array.isArray(data?.shipments)||(!data.shipments.length&&!data.unassignedHouses?.length))throw Error('No master or house B/L found.')
-    if(kind==='master'&&groupMblExtractions([{name:file.name,data}]).length!==1)throw Error('Choose a document containing one Master B/L. Upload House B/Ls in the separate House B/L area.');if(kind==='house'&&!data.shipments.some(row=>row.houses?.length)&&!data.unassignedHouses?.length)throw Error('No House B/L found. Upload house bills or ISF sheets in the House B/L area.');found.push({name:file.name,data:kind==='house'?houseUploadExtraction(data):data})
-   }catch(e){if(controller.current.signal.aborted)break;failed.push(`${file.name}: ${oceanInboundError(e)}`)}
-  }
-  if(!controller.current.signal.aborted){setResults(found);const extractedGroups=groupMblExtractions(found);setSelected(extractedGroups.length===1?extractedGroups[0].key:'');setFailures(failed);setProgress('');if(!found.length)setError('No documents were extracted. Check the errors below, then retry or enter the master and houses manually.')}
-  }finally{lock.current=false;setBusy(false)}
+  try{
+   const {found,failures}=await extractOceanBillUploads(uploads,extractFile,({phase,processed,total})=>setProgress(phase==='waiting'?'AI is busy. Waiting before retrying…':`Reading documents: ${processed} of ${total} processed`),{signal:controller.current.signal})
+   if(!controller.current.signal.aborted){setResults(found);const extractedGroups=groupMblExtractions(found);setSelected(extractedGroups.length===1?extractedGroups[0].key:'');setFailures(failures.map(({name,error})=>`${name}: ${oceanInboundError(error)}`));setProgress('');if(!found.length)setError('No documents were extracted. Check the errors below, then retry or enter the master and houses manually.')}
+  }catch(error){if(!controller.current.signal.aborted)setError(oceanInboundError(error))}
+  finally{lock.current=false;setBusy(false)}
  }
  useEffect(()=>{
   if(!group){setChoices({});setContainers({});return}

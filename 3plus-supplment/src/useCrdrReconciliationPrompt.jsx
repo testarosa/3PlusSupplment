@@ -4,7 +4,7 @@ import {toCrdrPostingDraft} from './crdrPostingDirection'
 import './components/CrdrReconciliationDialog.css'
 
 export function useCrdrReconciliationPrompt(){
- const [prompt,setPrompt]=useState(null),pending=useRef(null)
+ const [prompt,setPrompt]=useState(null),pending=useRef(null),sequence=useRef(0)
  useEffect(()=>()=>pending.current?.abort(),[])
  function reviewCorrection(draft,signal,fileName){
   signal.throwIfAborted()
@@ -13,10 +13,10 @@ export function useCrdrReconciliationPrompt(){
    const clear=()=>{signal.removeEventListener('abort',abort);pending.current=null;setPrompt(null)}
    const abort=()=>{clear();reject(signal.reason||new DOMException('Cancelled','AbortError'))}
    pending.current={abort};signal.addEventListener('abort',abort,{once:true})
-   setPrompt({draft,fileName,onAccept:()=>{const updated=toCrdrPostingDraft(acceptCrdrCorrection(draft));clear();resolve(updated)},onSkip:()=>{clear();resolve(toCrdrPostingDraft({...draft,reconciliation:{...draft.reconciliation,status:'rejected'}}))}})
+   setPrompt({promptId:++sequence.current,draft,fileName,onAccept:()=>{const updated=toCrdrPostingDraft(acceptCrdrCorrection(draft));clear();resolve(updated)},onSkip:()=>{clear();resolve(toCrdrPostingDraft({...draft,reconciliation:{...draft.reconciliation,status:'rejected'}}))}})
   })
  }
- return {reviewCorrection,dialog:prompt?<CorrectionDialog {...prompt}/>:null}
+ return {reviewCorrection,dialog:prompt?<CorrectionDialog key={prompt.promptId} {...prompt}/>:null}
 }
 function CorrectionDialog({draft,fileName,onAccept,onSkip}){
  const dialog=useRef(null),proposal=getCrdrCorrection(draft)

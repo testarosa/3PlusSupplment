@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import CreateCrdr from './CreateCrdr'
 import { identifyCrdrInvoices } from './api/crdrInvoiceSplit'
 import { splitCrdrInvoices } from './crdrInvoiceSplit'
+import {splitCrdrBatchRows} from './crdrBatchExtraction.js'
 import { extractCrdrDocument } from './api/crdrs'
 import { searchAgentCompaniesByName } from './api/agentCompanies'
 import { crdrAirImportEnabled, crdrExtractionEnabled, findCrdrBatchShipment, saveCrdrBatchNote } from './api/crdrBatch'
@@ -115,25 +116,15 @@ export default function CreateCrdrBatch({initialRows=[],templateMode=false,onNew
     extraction.current = controller
     setProgress({ phase: 'splitting', processed: 0, total: queued.length })
     try {
-      const prepared = []
-      let count = rows.length
-      for (const [index, row] of queued.entries()) {
-        controller.signal.throwIfAborted()
-        try {
-          const files = await splitCrdrInvoices(row.file, identifyCrdrInvoices, controller.signal, limit - count + 1)
-          controller.signal.throwIfAborted()
-          const replacements = files.length === 1 ? [row] : files.map(queueRow)
-          count += replacements.length - 1
-          setRows((current) => current.flatMap((entry) => entry.id === row.id ? replacements : [entry]))
-          prepared.push(...replacements)
-        } catch (error) {
-          controller.signal.throwIfAborted()
-          update(row.id, { issue: errorMessage(error, 'Could not separate invoices. Split this file manually and upload again.') })
-        }
-        setProgress({ phase: 'splitting', processed: index + 1, total: queued.length })
-      }
-      await extractBatchFiles(prepared, async (file, signal) => {
-        let draft = await extractCrdrDocument(file, signal)
+      const prepared = await splitCrdrBatchRows(queued,{
+        signal:controller.signal,totalCount:rows.length,limit,makeRow:queueRow,
+        split:(file,signal,capacity)=>splitCrdrInvoices(file,identifyCrdrInvoices,signal,capacity),
+        onReplace:(id,replacements)=>setRows(current=>current.flatMap(row=>row.id===id?replacements:[row])),
+        onError:(id,error)=>update(id,{issue:errorMessage(error,'Could not separate invoices. Split this file manually and upload again.')}),
+        onProgress:setProgress,
+      })
+      async function prepareNote(draft,signal,row){
+        const file=row.file
         draft = await reconciliationPrompt.reviewCorrection(draft, signal, file.name)
         draft = await requestMapping(draft, signal, file.name)
         try { return await prepareCrdrBatchNote(draft, {
@@ -143,7 +134,8 @@ export default function CreateCrdrBatch({initialRows=[],templateMode=false,onNew
           signal.throwIfAborted()
           return { data: { documentDraft: draft, activeStep: 1 }, issue: 'Automatic checks could not finish. Review the extracted note.' }
         }
-      }, (id, result) => {
+      }
+      await extractBatchFiles(prepared,extractCrdrDocument,(id, result) => {
         if (result.phase === 'extracted') {
           const { data, payload, issue } = result.draft
           setRows((current) => {
@@ -156,8 +148,8 @@ export default function CreateCrdrBatch({initialRows=[],templateMode=false,onNew
           })
         } else if (result.phase === 'failed') {
           update(id, { extracting: false, issue: errorMessage(result.error, 'Could not extract this note.') })
-        } else update(id, { extracting: true, issue: '' })
-      }, setProgress, { signal: controller.signal })
+        } else update(id, { extracting: result.phase==='extracting', issue: '' })
+      }, setProgress, { signal: controller.signal, prepare:prepareNote })
     } catch (error) {
       if (!mounted.current) return
       setRows((current) => current.map((row) => row.extracting ? { ...row, extracting: false } : row))
@@ -211,7 +203,7 @@ export default function CreateCrdrBatch({initialRows=[],templateMode=false,onNew
     onPrepare={markReady} onCancel={() => setActiveId(null)} />
 
   return <div className="create-invoice-page ap-invoice-page ap-batch-page crdr-batch-page">
-    {mappingPrompt && <CrdrAgentMappingDialog {...mappingPrompt} />}
+    {mappingPrompt && <CrdrAgentMappingDialog key={mappingPrompt.promptId} {...mappingPrompt} />}
     {reconciliationPrompt.dialog}
     <header className="panel ap-page-heading crdr-batch-heading">
       <div className="crdr-batch-heading-copy"><span className="crdr-batch-eyebrow">Credit / Debit Notes</span><h1>{templateMode?'CR/DR Template Batch':'Create CR/DR Batch'}</h1>

@@ -151,3 +151,6 @@ export async function saveApBatchInvoices(rows, save, onResult, shouldContinue) 
     }
   }
 }
+
+// Shared bounded extraction runner; saves remain separate and sequential.
+export const extractBatchDocuments = extractApBatchInvoices

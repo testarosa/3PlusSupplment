@@ -54,7 +54,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("mbl-extraction", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirstValue(ClaimTypes.NameIdentifier)?.ToUpperInvariant() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        { PermitLimit = 20, Window = TimeSpan.FromMinutes(10) }));
+        { PermitLimit = 50, Window = TimeSpan.FromMinutes(1) }));
     options.AddPolicy("sign-in", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
