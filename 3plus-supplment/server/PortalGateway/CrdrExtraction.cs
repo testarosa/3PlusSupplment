@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http.Features;
 static class CrdrExtraction
 {
     private const int MaxBytes = 10 * 1024 * 1024;
-    private static readonly SemaphoreSlim ActiveRequests = new(10);
+    private static readonly SemaphoreSlim ActiveRequests = new(5);
     private static readonly Dictionary<string, byte[]> Signatures = new(StringComparer.OrdinalIgnoreCase)
     {
         ["application/pdf"] = "%PDF-"u8.ToArray(),

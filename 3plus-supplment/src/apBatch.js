@@ -18,12 +18,12 @@ function waitForExtractionWindow(ms, signal) {
 }
 
 export async function extractApBatchInvoices(rows, extract, onResult, onProgress, {
-  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 10, prepare = async draft => draft,
+  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 5, prepare = async draft => draft,
 }) {
   const requests = []
   let processed = 0, next = 0, stopped = false, cooldownUntil = 0
   const skipped = Symbol('stopped extraction')
-  let capacity = Math.max(1,Math.min(10,Math.floor(concurrency)||1)), activeRequests = 0
+  let capacity = Math.max(1,Math.min(5,Math.floor(concurrency)||1)), activeRequests = 0
   const capacityWaiters = new Set()
   async function acquireCapacity(){
     while(activeRequests>=capacity){
@@ -116,7 +116,7 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       publishReady()
     }
   }
-  const workers=Math.min(rows.length,Math.max(1,Math.min(10,Math.floor(concurrency)||1)))
+  const workers=Math.min(rows.length,Math.max(1,Math.min(5,Math.floor(concurrency)||1)))
   const outcomes=await Promise.allSettled(Array.from({length:workers},()=>worker()))
   const failure=outcomes.find(result=>result.status==='rejected')
   if(failure){await publishing.catch(()=>{});throw failure.reason}

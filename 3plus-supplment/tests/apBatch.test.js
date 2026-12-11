@@ -61,7 +61,7 @@ test('extracts a normal AP batch without the previous six-request pause', async 
   let now = 0
   let inFlight = 0
   await extractApBatchInvoices(extractionRows, async (file) => {
-    assert.ok(inFlight++ < 10)
+    assert.ok(inFlight++ < 5)
     await Promise.resolve()
     inFlight--
     if (file === 'invoice-1.pdf') throw new Error('Unreadable invoice')
@@ -131,17 +131,17 @@ test('fatal extraction failure stops new work and retains another in-flight resu
 test('cancellation stops all active workers and does not start another invoice',async()=>{
  const controller=new AbortController(),started=[],events=[]
  const run=extractApBatchInvoices(extractionRows,(file,signal)=>new Promise((resolve,reject)=>{started.push(file);signal.addEventListener('abort',()=>reject(signal.reason),{once:true})}),(id,r)=>events.push([id,r.phase]),()=>{},{signal:controller.signal})
- await new Promise(resolve=>setImmediate(resolve));assert.equal(started.length,8);controller.abort();await assert.rejects(run,{name:'AbortError'});assert.equal(started.length,8);assert.equal(events.filter(([,phase])=>phase==='extracted').length,0)
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(started.length,5);controller.abort();await assert.rejects(run,{name:'AbortError'});assert.equal(started.length,5);assert.equal(events.filter(([,phase])=>phase==='extracted').length,0)
 })
 
-test('defaults to ten workers, keeps the pool full, and never exceeds ten even with a higher request',async()=>{
+test('defaults to five workers, keeps the pool full, and never exceeds five even with a higher request',async()=>{
  for(const concurrency of [undefined,99]){
   const releases=new Map(),starts=[],results=[];let active=0,peak=0
   const rows=Array.from({length:14},(_,id)=>({id,file:id}))
   const run=extractApBatchInvoices(rows,file=>new Promise(resolve=>{starts.push(file);active++;peak=Math.max(peak,active);releases.set(file,()=>{active--;resolve({file})})}),(id,result)=>{if(result.phase==='extracted')results.push([id,result.draft.file])},()=>{},{signal:new AbortController().signal,...(concurrency?{concurrency}:{})})
-  await new Promise(resolve=>setImmediate(resolve));assert.equal(starts.length,10)
-  for(let i=0;i<14;i++){assert.ok(releases.has(i));releases.get(i)();await new Promise(resolve=>setImmediate(resolve));assert.ok(active<=10)}
-  await run;assert.equal(peak,10);assert.equal(results.length,14);assert.ok(results.every(([id,file])=>id===file))
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(starts.length,5)
+  for(let i=0;i<14;i++){assert.ok(releases.has(i));releases.get(i)();await new Promise(resolve=>setImmediate(resolve));assert.ok(active<=5)}
+  await run;assert.equal(peak,5);assert.equal(results.length,14);assert.ok(results.every(([id,file])=>id===file))
  }
 })
 
@@ -161,7 +161,7 @@ test('an earlier failed invoice does not block later completed invoices from pub
  assert.deepEqual(events,[[0,'failed'],[1,'extracted'],[2,'extracted']])
 })
 
-test('a throttle reduces subsequent requests from ten to five while preserving all ordered results',async()=>{
+test('a throttle reduces subsequent requests from five to two while preserving all ordered results',async()=>{
  let clock=0,active=0,peakAfterCooldown=0,calls=0;const releases=new Map(),waiters=[],published=[]
  const rows=Array.from({length:20},(_,id)=>({id,file:id})),attempts=new Map()
  const run=extractApBatchInvoices(rows,file=>{
@@ -170,11 +170,11 @@ test('a throttle reduces subsequent requests from ten to five while preserving a
   if(file===0&&attempts.get(file)===1){active--;return Promise.reject({response:{status:429}})}
   return new Promise(resolve=>releases.set(file,()=>{releases.delete(file);active--;resolve({file})}))
  },(id,result)=>{if(result.phase==='extracted')published.push(id)},()=>{},{signal:new AbortController().signal,now:()=>clock,wait:()=>new Promise(resolve=>waiters.push(resolve))})
- await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,10)
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,5)
  for(const release of [...releases.values()])release()
- await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,10);assert.ok(waiters.length>0)
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,5);assert.ok(waiters.length>0)
  clock=61_000;for(const resolve of waiters.splice(0))resolve()
- await new Promise(resolve=>setImmediate(resolve));assert.equal(active,5)
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(active,2)
  while(releases.size){for(const release of [...releases.values()])release();await new Promise(resolve=>setImmediate(resolve))}
- await run;assert.equal(peakAfterCooldown,5);assert.equal(calls,21);assert.deepEqual(published,rows.map(row=>row.id))
+ await run;assert.equal(peakAfterCooldown,2);assert.equal(calls,21);assert.deepEqual(published,rows.map(row=>row.id))
 })
