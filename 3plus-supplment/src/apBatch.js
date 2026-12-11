@@ -18,7 +18,7 @@ function waitForExtractionWindow(ms, signal) {
 }
 
 export async function extractApBatchInvoices(rows, extract, onResult, onProgress, {
-  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 2,
+  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 5,
 }) {
   const requests = []
   let processed = 0, next = 0, stopped = false, cooldownUntil = 0
@@ -70,7 +70,7 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       progress('extracting')
     }
   }
-  const workers=Math.min(rows.length,Math.max(1,Math.min(2,Math.floor(concurrency)||1)))
+  const workers=Math.min(rows.length,Math.max(1,Math.min(5,Math.floor(concurrency)||1)))
   const outcomes=await Promise.allSettled(Array.from({length:workers},()=>worker()))
   const failure=outcomes.find(result=>result.status==='rejected')
   if(failure)throw failure.reason
