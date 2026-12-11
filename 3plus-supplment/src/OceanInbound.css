@@ -107,3 +107,5 @@
 
 .oi-field.is-required-missing>span:first-child,.oi-location-mapping.is-required-missing .oi-location-caption{color:#b42318;font-weight:700}.oi-field.is-required-missing input:not([type=checkbox]),.oi-field.is-required-missing select,.oi-field.is-required-missing textarea{border-color:#d92d20;background:#fff5f3;box-shadow:0 0 0 1px #d92d2014}.oi-field.is-required-missing input:focus,.oi-field.is-required-missing select:focus,.oi-field.is-required-missing textarea:focus{outline:2px solid #d92d2040;outline-offset:1px}.oi-ai-company-card.is-required-missing,.oi-location-mapping.is-required-missing{border:1px solid #e49b91;background:#fff7f5}.oi-location-mapping .oi-required-message{color:#b42318;font-weight:600}
 .oi-ai-company-card.is-required-missing>h4{color:#b42318}.oi-ai-company-card.is-required-missing>.oi-field input,.oi-ai-company-card.is-required-missing>.oi-field select{border-color:#d92d20;background:#fff5f3}
+
+.oi-ai-fields tr.is-required-missing>th{color:#b42318}.oi-ai-fields select[aria-invalid=true]{border-color:#d92d20;background:#fff5f3}

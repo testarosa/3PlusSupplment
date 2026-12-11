@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {groupMblExtractions,applyMblImport,houseUploadExtraction} from '../src/oceanMblImport.js'
+import {groupMblExtractions,applyMblImport,houseUploadExtraction,needsMblLocationMapping} from '../src/oceanMblImport.js'
 const schema={master:['fMblno','fVessel','fLoadingPort','fEtd'].map(name=>({name,kind:name==='fEtd'?'date':'text',maxLength:100})),container:[{name:'fContainerNo'},{name:'fConType'},{name:'fSealNo'},{name:'fPkgs',kind:'number'}]}
 const document=()=>({master:{id:12,key:'m12',fields:{fMblno:'EGLV123',fAgent:5,fCarrier:6,fVessel:'OLD',fLoadingPort:'OLD PORT',fLcode:99}},containers:[],houses:[{id:3}],charges:[{id:4}],companies:{5:'Existing'},bondNumbers:{}})
 test('sources group by master, retain conflicts and never combine unrelated MBLs',()=>{
@@ -51,4 +51,14 @@ test('printed CY/DOOR normalizes to DOOR in review and application',()=>{
  const applied=applyMblImport(draft,moveSchema,{fields:{fMoveType:'CY/DOOR'},containers:[]})
  for(const value of ['cy / Door',' CY/DOOR '])assert.equal(applyMblImport(draft,moveSchema,{fields:{fMoveType:value},containers:[]}).master.fields.fMoveType,'DOOR')
  assert.equal(applied.master.fields.fMoveType,'DOOR');assert.equal(draft.master.fields.fMoveType,undefined)
+})
+
+test('selected loading, discharge and delivery values require a matching PLUS mapping',()=>{
+ for(const name of ['fLoadingPort','fDisCharge','fFinalDest']){
+  assert.equal(needsMblLocationMapping(name,'QUEEN CREEK, AZ',null),true)
+  assert.equal(needsMblLocationMapping(name,'QUEEN CREEK, AZ',{id:123,sourceName:'OTHER'}),true)
+  assert.equal(needsMblLocationMapping(name,'QUEEN CREEK, AZ',{id:123,sourceName:'QUEEN CREEK, AZ'}),false)
+  assert.equal(needsMblLocationMapping(name,'',null),false)
+ }
+ assert.equal(needsMblLocationMapping('fVessel','HMM NURI',null),false)
 })

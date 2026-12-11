@@ -5,6 +5,7 @@ export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,
 export const normalizeMblMoveType=value=>typeof value==='string'&&/^CY\s*\/\s*DOOR$/i.test(value.trim())?'DOOR':value
 export const sameMappingSource=(a,b)=>String(a??'').trim()===String(b??'').trim()
 export const mblLocationFields={fLoadingPort:{type:'loading',id:'fLcode'},fDisCharge:{type:'discharge',id:'fDcode'},fFinalDest:{type:'destination',id:'fFcode'}}
+export const needsMblLocationMapping=(name,value,location)=>Boolean(mblLocationFields[name]&&String(value??'').trim()&&!(Number(location?.id)>0&&sameMappingSource(location.sourceName,value)))
 export function groupMblExtractions(results){
  const groups=new Map()
  for(const {name,data} of results)for(const shipment of data.shipments||[]){
