@@ -10,6 +10,7 @@ MemoryStream Book(string sheet,string? shared=null,string? styles=null){
  }stream.Position=0;return stream;
 }
 const string ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+LegacyWorkbookChecks.Run(Check);
 using(var book=Book($"<worksheet xmlns='{ns}'><sheetData><row r='1'><c r='A1' t='s'><v>0</v></c><c r='B1' s='0'><v>46000</v></c><c r='C1'><f>HYPERLINK(\"https://example.invalid\")</f><v>42</v></c></row></sheetData></worksheet>",$"<sst xmlns='{ns}'><si><t>MBL TEST</t></si></sst>",$"<styleSheet xmlns='{ns}'><cellXfs><xf numFmtId='14'/></cellXfs></styleSheet>")){
  var text=OceanMblExtraction.Workbook(book);Check(text.Contains("MBL TEST")&&text.Contains("2025-12-09")&&text.Contains("42")&&!text.Contains("example.invalid"),"Typed cells, cached formulas and dates must survive safely.");
 }

@@ -6,6 +6,7 @@
     <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ExcelDataReader" Version="3.9.0" />
     <EmbeddedResource Include="../oceanMblExtractionContract.json" LogicalName="OceanMblExtractionContract" />
     <EmbeddedResource Include="../crdrReconciliationContract.json" LogicalName="CrdrReconciliationContract" />
     <EmbeddedResource Include="../crdrSplitContract.json" LogicalName="CrdrSplitContract" />

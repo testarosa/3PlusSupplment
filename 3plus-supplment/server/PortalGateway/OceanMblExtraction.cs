@@ -73,8 +73,9 @@ static class OceanMblExtraction
     private static bool ValidCargo(JsonElement value,bool whole)=>value.ValueKind==JsonValueKind.Null||value.ValueKind==JsonValueKind.Number&&value.TryGetDecimal(out var number)&&number>=0&&number<=100000000&&(!whole||number==decimal.Truncate(number));
 
     // Only cell data is read. Macros, external links, formulas and embedded objects are never executed.
-    public static string Workbook(Stream source)
+    public static string Workbook(Stream source, bool legacy = false)
     {
+        if (legacy) return LegacyWorkbook(source);
         source.Position=0;
         using var zip=new ZipArchive(source,ZipArchiveMode.Read,true);
         if(zip.Entries.Count>300 || zip.Entries.Sum(e=>e.Length)>8*1024*1024)throw new InvalidDataException();
@@ -110,5 +111,43 @@ static class OceanMblExtraction
             }
         }
         return text.ToString();
+    }
+
+    public static bool LegacySignature(ReadOnlySpan<byte> bytes) =>
+        bytes.StartsWith(Convert.FromHexString("D0CF11E0A1B11AE1")) ||
+        bytes.Length >= 4 && bytes[0] == 0x09 && bytes[1] is 0x00 or 0x02 or 0x04 or 0x08;
+
+    private static string LegacyWorkbook(Stream source)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        source.Position = 0;
+        try {
+            using var reader = ExcelDataReader.ExcelReaderFactory.CreateBinaryReader(source,
+                new ExcelDataReader.ExcelReaderConfiguration { LeaveOpen = true });
+            var text = new StringBuilder("Legacy XLS workbook cell data (untrusted). Only saved cell values are read; macros, formulas and links are never executed. Dates are ISO when typed as dates.\n");
+            var sheets = 0; var cells = 0;
+            do {
+                if (++sheets > 30 || reader.FieldCount > 256) throw new InvalidDataException();
+                text.Append("WORKSHEET ").AppendLine(JsonSerializer.Serialize(reader.Name));
+                var row = 0;
+                while (reader.Read()) {
+                    if (++row > 65536) throw new InvalidDataException();
+                    for (var column = 0; column < reader.FieldCount; column++) {
+                        if (++cells > 500000) throw new InvalidDataException();
+                        var value = reader.GetValue(column);
+                        if (value is null) continue;
+                        var cell = value is DateTime date ? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+                            : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        if (cell.Length > 10000) throw new InvalidDataException();
+                        if (cell.Length > 0) text.Append('R').Append(row).Append('C').Append(column + 1).Append(':').Append(JsonSerializer.Serialize(cell)).Append(" | ");
+                        if (text.Length > 500000) throw new InvalidDataException();
+                    }
+                    text.AppendLine();
+                }
+            } while (reader.NextResult());
+            return text.ToString();
+        } catch (Exception error) when (error is ExcelDataReader.Exceptions.ExcelReaderException or IOException or ArgumentException or IndexOutOfRangeException or NotSupportedException or InvalidOperationException) {
+            throw new InvalidDataException("The XLS workbook could not be read.", error);
+        }
     }
 }

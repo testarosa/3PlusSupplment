@@ -14,11 +14,11 @@ test('HBL source duplicates retain conflicting quantities without summing them; 
  const sources=[{name:'A',house:h(18)},{name:'B',house:h(20)}];const groups=groupHouseSources(sources);assert.equal(groups.length,1);assert.deepEqual(groups[0].values.fPkgs.map(v=>v.value),[18,20])
  const results=[{name:'A',data:{shipments:[{fields:{fMblno:'MASTER'},houses:[h(18)],containers:[]}],unassignedHouses:[h(20)]}}];assert.equal(groupMblExtractions(results)[0].houses.length,1);assert.equal(unassignedHouseSources(results).length,1)
 })
-test('existing houses, missing containers and excess allocations reject atomically',()=>{
+test('existing houses and excess allocations reject; missing containers are added without confirmation',()=>{
  const original=doc();original.houses=[{key:'old',fields:{fHblno:'H1'},containers:[],goods:[],charges:[]}]
  assert.throws(()=>applyReviewedHouses(original,schema,[review('H1',18)]),/already exists/)
- const missing=review('H2',18);missing.containers[0].containerNumber='TEMU7073391';assert.throws(()=>applyReviewedHouses(original,schema,[missing]),/not on the master/);assert.equal(original.containers.length,1)
- missing.addMissingContainers=true;const next=applyReviewedHouses(original,schema,[missing]);assert.equal(next.containers.length,2);assert.equal(next.houses[1].containers[0].containerKey,next.containers[1].key)
+ const missing=review('H2',18);missing.containers[0].containerNumber='TEMU7073391'
+ const next=applyReviewedHouses(original,schema,[missing]);assert.equal(original.containers.length,1);assert.equal(next.containers.length,2);assert.equal(next.houses[1].containers[0].containerKey,next.containers[1].key)
  const excess=review('H3',18);excess.containers[0].fPkgs=19;assert.throws(()=>applyReviewedHouses(original,schema,[excess]),/exceeds the house total/)
 })
 test('customer mapping must match its source; excluded houses do not alter the document',()=>{

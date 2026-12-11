@@ -44,9 +44,10 @@ static class CrdrExtraction
             if (schemaName == "ocean_master_bill" && documentType is not ("" or "master" or "house")) return Error(400, "Choose master or house document type.");
             var extractionInstructions = schemaName == "ocean_master_bill" ? OceanMblExtraction.Instructions(instructions ?? "", documentType) : instructions;
             var mime = request.ContentType?.ToLowerInvariant() ?? "";
-            var workbook = schemaName == "ocean_master_bill" && mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            var legacyWorkbook = schemaName == "ocean_master_bill" && mime == "application/vnd.ms-excel";
+            var workbook = legacyWorkbook || schemaName == "ocean_master_bill" && mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             var signature = workbook ? "PK"u8.ToArray() : Signatures.GetValueOrDefault(mime);
-            if (signature is null) return Error(415, "Choose a supported PDF, PNG, JPEG" + (schemaName == "ocean_master_bill" ? ", or XLSX file." : " file."));
+            if (signature is null) return Error(415, "Choose a supported PDF, PNG, JPEG" + (schemaName == "ocean_master_bill" ? ", XLS, or XLSX file." : " file."));
             if (request.ContentLength > MaxBytes) return Error(413, "The file must be 10 MB or smaller.");
             if (!ActiveRequests.Wait(0)) return Error(429, "Extraction is busy. Try again shortly.");
 
@@ -63,11 +64,11 @@ static class CrdrExtraction
                     if (file.Length + read > MaxBytes) return Error(413, "The file must be 10 MB or smaller.");
                     file.Write(buffer, 0, read);
                 }
-                if (!file.GetBuffer().AsSpan(0, (int)file.Length).StartsWith(signature))
+                if (legacyWorkbook ? !OceanMblExtraction.LegacySignature(file.GetBuffer().AsSpan(0, (int)file.Length)) : !file.GetBuffer().AsSpan(0, (int)file.Length).StartsWith(signature))
                     return Error(415, "The file content does not match its type.");
 
                 var dataUrl = $"data:{mime};base64,{Convert.ToBase64String(file.GetBuffer(), 0, (int)file.Length)}";
-                object document = workbook ? new { type = "input_text", text = OceanMblExtraction.Workbook(file) } : mime == "application/pdf"
+                object document = workbook ? new { type = "input_text", text = OceanMblExtraction.Workbook(file, legacyWorkbook) } : mime == "application/pdf"
                     ? new { type = "input_file", filename = schemaName + ".pdf", file_data = dataUrl }
                     : new { type = "input_image", image_url = dataUrl, detail = "high" };
                 using var azureRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimEnd('/') + "/openai/v1/responses");
@@ -117,7 +118,7 @@ static class CrdrExtraction
             }
             catch (Exception error) when (error is InvalidDataException or System.Xml.XmlException or FormatException or OverflowException)
             {
-                return Error(422, "The workbook could not be read safely. Use an unencrypted XLSX workbook with fewer than 500 KB of cell text.");
+                return Error(422, "The workbook could not be read safely. Use an unencrypted XLS or XLSX workbook with fewer than 500 KB of cell text.");
             }
             finally { ActiveRequests.Release(); }
         }).RequireAuthorization().RequireRateLimiting(schemaName == "ocean_master_bill" ? "mbl-extraction" : "extraction");

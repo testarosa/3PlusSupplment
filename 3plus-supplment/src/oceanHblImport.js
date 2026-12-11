@@ -52,7 +52,7 @@ export function applyReviewedHouses(document,schema,reviews){
   const linked=new Set()
   for(const allocation of review.containers||[]){if(!allocation.include)continue;const number=houseBillKey(allocation.containerNumber);if(!/^[A-Z]{4}\d{7}$/.test(number))throw Error(`${house.fields.fHblno}: check container ${number}.`)
    let master=containers.find(row=>houseBillKey(row.fields.fContainerNo)===number)
-   if(!master){if(!review.addMissingContainers)throw Error(`${house.fields.fHblno}: container ${number} is not on the master. Confirm adding missing master containers or remove this allocation.`);master=newInboundRow(schema.container);master.fields.fContainerNo=number;containers.push(master)}
+   if(!master){master=newInboundRow(schema.container);master.fields.fContainerNo=number;containers.push(master)}
    if(linked.has(master.key))throw Error(`${house.fields.fHblno}: duplicate container allocation.`);linked.add(master.key)
    const row={...newInboundRow(schema.allocation),containerKey:master.key}
    for(const field of schema.allocation){const value=allocation[field.name];if(value==null||value==='')continue;if(!Number.isFinite(Number(value))||Number(value)<0||field.name==='fPkgs'&&!Number.isInteger(Number(value)))throw Error(`${house.fields.fHblno}: check allocated ${field.label}.`);row.fields[field.name]=Number(value)}
