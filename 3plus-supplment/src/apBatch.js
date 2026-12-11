@@ -18,15 +18,19 @@ function waitForExtractionWindow(ms, signal) {
 }
 
 export async function extractApBatchInvoices(rows, extract, onResult, onProgress, {
-  signal, now = () => performance.now(), wait = waitForExtractionWindow,
+  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 2,
 }) {
   const requests = []
-  let processed = 0
+  let processed = 0, next = 0, stopped = false, cooldownUntil = 0
+  const skipped = Symbol('stopped extraction')
   const progress = (phase) => onProgress({ phase, processed, total: rows.length })
 
   async function extractFile(row) {
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted()
+      if(stopped)return skipped
+      if(cooldownUntil>now()){progress('waiting');await wait(cooldownUntil-now(),signal)}
+      if(stopped)return skipped
       while (requests.length && requests[0] + extractionWindowMs <= now()) requests.shift()
       while (requests.length >= extractionRequestsPerWindow) {
         progress('waiting')
@@ -34,6 +38,7 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
         while (requests.length && requests[0] + extractionWindowMs <= now()) requests.shift()
       }
       signal.throwIfAborted()
+      if(stopped)return skipped
       requests.push(now())
       progress('extracting')
       try {
@@ -41,28 +46,35 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       } catch (error) {
         signal.throwIfAborted()
         if (error.response?.status !== 429 || attempt > 0) throw error
-        progress('waiting')
-        await wait(extractionWindowMs, signal)
+        cooldownUntil = Math.max(cooldownUntil, now() + extractionWindowMs)
       }
     }
   }
 
-  for (const row of rows) {
-    signal.throwIfAborted()
-    onResult(row.id, { phase: 'extracting' })
-    let stop = false
-    try {
-      const draft = await extractFile(row)
+  async function worker(){
+    while(!stopped&&next<rows.length){
       signal.throwIfAborted()
-      onResult(row.id, { phase: 'extracted', draft })
-    } catch (error) {
-      signal.throwIfAborted()
-      onResult(row.id, { phase: 'failed', error })
-      stop = [401, 403, 429, 503].includes(error.response?.status)
+      const row=rows[next++]
+      onResult(row.id,{phase:'extracting'})
+      try{
+        const draft=await extractFile(row)
+        signal.throwIfAborted()
+        if(draft===skipped){onResult(row.id,{phase:'pending'});break}
+        onResult(row.id,{phase:'extracted',draft})
+      }catch(error){
+        signal.throwIfAborted()
+        if([401,403,429,503].includes(error.response?.status))stopped=true
+        onResult(row.id,{phase:'failed',error})
+      }
+      processed++
+      progress('extracting')
     }
-    processed++
-    if (stop) break
   }
+  const workers=Math.min(rows.length,Math.max(1,Math.min(2,Math.floor(concurrency)||1)))
+  const outcomes=await Promise.allSettled(Array.from({length:workers},()=>worker()))
+  const failure=outcomes.find(result=>result.status==='rejected')
+  if(failure)throw failure.reason
+  signal.throwIfAborted()
   progress('finished')
 }
 

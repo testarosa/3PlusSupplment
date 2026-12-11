@@ -61,7 +61,7 @@ test('extracts a normal AP batch without the previous six-request pause', async 
   let now = 0
   let inFlight = 0
   await extractApBatchInvoices(extractionRows, async (file) => {
-    assert.equal(inFlight++, 0)
+    assert.ok(inFlight++ < 2)
     await Promise.resolve()
     inFlight--
     if (file === 'invoice-1.pdf') throw new Error('Unreadable invoice')
@@ -85,7 +85,7 @@ test('waits and retries a throttled file once, then stops without consuming the 
     attempts.push(file)
     throw { response: { status: 429 } }
   }, (id, result) => events.push([id, result.phase]), () => {}, {
-    signal: new AbortController().signal,
+    signal: new AbortController().signal, concurrency: 1,
     now: () => elapsed,
     wait: async (ms) => { elapsed += ms },
   })
@@ -110,4 +110,26 @@ test('allows 50 requests and waits before the 51st extraction', async()=>{
  const rows=Array.from({length:51},(_,id)=>({id,file:'invoice-'+id}))
  await extractApBatchInvoices(rows,async()=>{calls++;return {}},()=>{},()=>{},{signal:new AbortController().signal,now:()=>clock,wait:async ms=>{assert.equal(calls,50);pauses.push(ms);clock+=ms}})
  assert.equal(calls,51);assert.deepEqual(pauses,[61_000])
+})
+
+test('uses two workers, preserves invoice identity and waits for both before finishing', async()=>{
+ const releases=new Map(),starts=[],results=[];let finished=false,active=0,max=0
+ const run=extractApBatchInvoices(extractionRows.slice(0,3),file=>new Promise(resolve=>{starts.push(file);active++;max=Math.max(max,active);releases.set(file,()=>{active--;resolve({file})})}),(id,result)=>results.push([id,result]),()=>{},{signal:new AbortController().signal}).then(()=>{finished=true})
+ assert.equal(starts.length,2);assert.equal(max,2)
+ releases.get('invoice-1.pdf')();await new Promise(resolve=>setImmediate(resolve));assert.equal(starts.length,3);assert.equal(finished,false)
+ releases.get('invoice-2.pdf')();await new Promise(resolve=>setImmediate(resolve));assert.equal(finished,false)
+ releases.get('invoice-0.pdf')();await run
+ assert.deepEqual(results.filter(([,r])=>r.phase==='extracted').map(([id,r])=>[id,r.draft.file]),[[1,'invoice-1.pdf'],[2,'invoice-2.pdf'],[0,'invoice-0.pdf']])
+})
+test('fatal extraction failure stops new work and retains another in-flight result', async()=>{
+ let complete;const started=[],events=[]
+ const run=extractApBatchInvoices(extractionRows,file=>{started.push(file);if(file==='invoice-0.pdf')return Promise.reject({response:{status:401}});return new Promise(resolve=>{complete=()=>resolve({file})})},(id,r)=>events.push([id,r.phase]),()=>{},{signal:new AbortController().signal})
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(started.length,2);complete();await run
+ assert.deepEqual(events.filter(([,phase])=>phase!=='extracting'),[[0,'failed'],[1,'extracted']])
+})
+
+test('cancellation stops both active workers and does not start another invoice',async()=>{
+ const controller=new AbortController(),started=[],events=[]
+ const run=extractApBatchInvoices(extractionRows,(file,signal)=>new Promise((resolve,reject)=>{started.push(file);signal.addEventListener('abort',()=>reject(signal.reason),{once:true})}),(id,r)=>events.push([id,r.phase]),()=>{},{signal:controller.signal})
+ assert.equal(started.length,2);controller.abort();await assert.rejects(run,{name:'AbortError'});assert.equal(started.length,2);assert.equal(events.filter(([,phase])=>phase==='extracted').length,0)
 })

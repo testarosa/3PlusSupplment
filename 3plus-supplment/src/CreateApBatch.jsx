@@ -180,7 +180,7 @@ export default function CreateApBatch() {
     setExtractionProgress({ phase: 'extracting', processed: 0, total: queuedForExtraction.length })
     const codeCache = new Map()
     async function verifyCode(code, signal) {
-      if (!codeCache.has(code)) codeCache.set(code, await findApBillingCodes(code, signal))
+      if (!codeCache.has(code)) codeCache.set(code, findApBillingCodes(code, signal).catch(error => { codeCache.delete(code); throw error }))
       return codeCache.get(code)
     }
     async function extractAndCheck(file, signal) {
@@ -248,7 +248,7 @@ export default function CreateApBatch() {
   }
 
   return <div className="create-invoice-page ap-invoice-page ap-batch-page">
-    {mappingPrompt && <ApVendorMappingDialog {...mappingPrompt} />}
+    {mappingPrompt && <ApVendorMappingDialog key={mappingPrompt.promptId} {...mappingPrompt} />}
     <header className="panel ap-page-heading">
       <h1>Create AP Invoice Batch</h1>
       <p>Add documents directly. Each invoice uses its own saved PLUS vendor and default billing code mapping.</p>
