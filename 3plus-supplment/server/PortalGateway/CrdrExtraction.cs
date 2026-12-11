@@ -30,6 +30,7 @@ static class CrdrExtraction
         using var contract = JsonDocument.Parse(contractStream);
         var instructions = contract.RootElement.GetProperty("instructions").GetString();
         var schema = contract.RootElement.GetProperty("schema").Clone();
+        var oceanEffort = schemaName == "ocean_master_bill" ? OceanMblExtraction.ReasoningEffort(app.Configuration["AzureExtraction:OceanReasoningEffort"]) : null;
         var key = app.Configuration["AzureExtraction:ApiKey"]?.Trim();
         var deployment = app.Configuration["AzureExtraction:Deployment"]?.Trim();
         var endpoint = app.Configuration["AzureExtraction:Endpoint"]?.Trim() ?? "";
@@ -56,6 +57,7 @@ static class CrdrExtraction
                 if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
                     limit.MaxRequestBodySize = MaxBytes;
 
+                var documentTime = System.Diagnostics.Stopwatch.StartNew();
                 using var file = new MemoryStream((int)(request.ContentLength ?? 0));
                 var buffer = new byte[64 * 1024];
                 int read;
@@ -76,6 +78,7 @@ static class CrdrExtraction
                 object document = workbook ? new { type = "input_text", text = OceanMblExtraction.Workbook(file, legacyWorkbook) } : mime == "application/pdf"
                     ? new { type = "input_file", filename = schemaName + ".pdf", file_data = dataUrl }
                     : new { type = "input_image", image_url = dataUrl, detail = "high" };
+                documentTime.Stop();
                 using var azureRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimEnd('/') + "/openai/v1/responses");
                 azureRequest.Headers.Add("api-key", key!);
                 azureRequest.Content = JsonContent.Create(new
@@ -83,9 +86,11 @@ static class CrdrExtraction
                     model = deployment, store = false, instructions = extractionInstructions,
                     input = new[] { new { role = "user", content = new[] { document } } },
                     text = new { format = new { type = "json_schema", name = schemaName, strict = true, schema } },
-                    max_output_tokens = schemaName == "ocean_master_bill" ? 24000 : 5000
-                });
+                    max_output_tokens = schemaName == "ocean_master_bill" ? 24000 : 5000,
+                    reasoning = oceanEffort is null ? null : new { effort = oceanEffort }
+                }, options: new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 
+                var aiTime = System.Diagnostics.Stopwatch.StartNew();
                 using var response = await clients.CreateClient("azure-extraction").SendAsync(azureRequest, context.RequestAborted);
                 if (response.StatusCode == HttpStatusCode.TooManyRequests) return Error(429, "3Plus AI is busy. Try again shortly.");
                 if (!response.IsSuccessStatusCode) return Error(502, "3Plus AI could not process the document. Try again or enter charges manually.");
@@ -95,7 +100,12 @@ static class CrdrExtraction
                     .FirstOrDefault(part => part.Type == "output_text")?.Text : null;
                 if (string.IsNullOrWhiteSpace(output)) return Error(422, "3Plus AI did not return a complete extraction.");
 
+                aiTime.Stop();
+                var validationTime = System.Diagnostics.Stopwatch.StartNew();
                 var draft = readDraft(output);
+                validationTime.Stop();
+                if (schemaName == "ocean_master_bill")
+                    context.Response.Headers["Server-Timing"] = FormattableString.Invariant($"document;dur={documentTime.Elapsed.TotalMilliseconds:F1}, ai;dur={aiTime.Elapsed.TotalMilliseconds:F1}, validate;dur={validationTime.Elapsed.TotalMilliseconds:F1}");
                 if (draft is Draft note && note.PrintedNetAmount is decimal printed && note.Lines is not null &&
                     decimal.Round(note.Lines.Sum(line => line!.Debit!.Value - line.Credit!.Value), 2) != decimal.Round(printed, 2))
                 {
