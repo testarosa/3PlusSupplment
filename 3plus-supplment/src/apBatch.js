@@ -1,6 +1,6 @@
 export const apBatchLimit = 20
 const extractionWindowMs = 61_000
-const extractionRequestsPerWindow = 6
+const extractionRequestsPerWindow = 50
 
 function waitForExtractionWindow(ms, signal) {
   return new Promise((resolve, reject) => {

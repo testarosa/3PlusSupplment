@@ -60,7 +60,7 @@ builder.Services.AddRateLimiter(options =>
         { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
     options.AddPolicy("extraction", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirstValue(ClaimTypes.NameIdentifier)?.ToUpperInvariant() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        { PermitLimit = 6, Window = TimeSpan.FromMinutes(1) }));
+        { PermitLimit = 50, Window = TimeSpan.FromMinutes(1) }));
 });
 
 var app = builder.Build();

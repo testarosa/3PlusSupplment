@@ -54,7 +54,7 @@ test('does not start another save after the batch view is left', async () => {
 
 const extractionRows = Array.from({ length: 8 }, (_, index) => ({ id: index, file: `invoice-${index}.pdf` }))
 
-test('extracts all files sequentially and waits before exceeding the gateway rate', async () => {
+test('extracts a normal AP batch without the previous six-request pause', async () => {
   const pauses = []
   const results = []
   const progress = []
@@ -71,7 +71,7 @@ test('extracts all files sequentially and waits before exceeding the gateway rat
     now: () => now,
     wait: async (ms) => { pauses.push(ms); now += ms },
   })
-  assert.deepEqual(pauses, [61_000])
+  assert.deepEqual(pauses, [])
   assert.equal(results.filter(([, phase]) => phase === 'extracted').length, 7)
   assert.deepEqual(results.filter(([, phase]) => phase === 'failed'), [[1, 'failed']])
   assert.deepEqual(progress.at(-1), { phase: 'finished', processed: 8, total: 8 })
@@ -103,4 +103,11 @@ test('cancels the active extraction and does not send the next invoice', async (
     signal.throwIfAborted()
   }, () => {}, () => {}, { signal: controller.signal }), { name: 'AbortError' })
   assert.deepEqual(attempts, ['invoice-0.pdf'])
+})
+
+test('allows 50 requests and waits before the 51st extraction', async()=>{
+ let clock=0,calls=0;const pauses=[]
+ const rows=Array.from({length:51},(_,id)=>({id,file:'invoice-'+id}))
+ await extractApBatchInvoices(rows,async()=>{calls++;return {}},()=>{},()=>{},{signal:new AbortController().signal,now:()=>clock,wait:async ms=>{assert.equal(calls,50);pauses.push(ms);clock+=ms}})
+ assert.equal(calls,51);assert.deepEqual(pauses,[61_000])
 })
