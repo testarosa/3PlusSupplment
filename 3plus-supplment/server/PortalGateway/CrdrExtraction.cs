@@ -64,7 +64,12 @@ static class CrdrExtraction
                     if (file.Length + read > MaxBytes) return Error(413, "The file must be 10 MB or smaller.");
                     file.Write(buffer, 0, read);
                 }
-                if (legacyWorkbook ? !OceanMblExtraction.LegacySignature(file.GetBuffer().AsSpan(0, (int)file.Length)) : !file.GetBuffer().AsSpan(0, (int)file.Length).StartsWith(signature))
+                if (workbook)
+                {
+                    if (!OceanMblExtraction.TryWorkbookFormat(file.GetBuffer().AsSpan(0, (int)file.Length), out legacyWorkbook))
+                        return Error(415, "The file is not a supported Excel workbook.");
+                }
+                else if (!file.GetBuffer().AsSpan(0, (int)file.Length).StartsWith(signature))
                     return Error(415, "The file content does not match its type.");
 
                 var dataUrl = $"data:{mime};base64,{Convert.ToBase64String(file.GetBuffer(), 0, (int)file.Length)}";

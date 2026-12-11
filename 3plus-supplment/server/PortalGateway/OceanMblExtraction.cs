@@ -73,8 +73,17 @@ static class OceanMblExtraction
     private static bool ValidCargo(JsonElement value,bool whole)=>value.ValueKind==JsonValueKind.Null||value.ValueKind==JsonValueKind.Number&&value.TryGetDecimal(out var number)&&number>=0&&number<=100000000&&(!whole||number==decimal.Truncate(number));
 
     // Only cell data is read. Macros, external links, formulas and embedded objects are never executed.
+    public static bool TryWorkbookFormat(ReadOnlySpan<byte> bytes, out bool legacy)
+    {
+        legacy = LegacySignature(bytes);
+        return legacy || bytes.StartsWith("PK\u0003\u0004"u8);
+    }
     public static string Workbook(Stream source, bool legacy = false)
     {
+        source.Position = 0;
+        Span<byte> header = stackalloc byte[8];
+        var read = source.Read(header);
+        if (!TryWorkbookFormat(header[..read], out legacy)) throw new InvalidDataException("The file is not an Excel workbook.");
         if (legacy) return LegacyWorkbook(source);
         source.Position=0;
         using var zip=new ZipArchive(source,ZipArchiveMode.Read,true);
