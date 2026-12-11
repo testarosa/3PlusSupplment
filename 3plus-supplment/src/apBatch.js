@@ -18,17 +18,31 @@ function waitForExtractionWindow(ms, signal) {
 }
 
 export async function extractApBatchInvoices(rows, extract, onResult, onProgress, {
-  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 5, prepare = async draft => draft,
+  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 10, prepare = async draft => draft,
 }) {
   const requests = []
   let processed = 0, next = 0, stopped = false, cooldownUntil = 0
   const skipped = Symbol('stopped extraction')
+  let capacity = Math.max(1,Math.min(10,Math.floor(concurrency)||1)), activeRequests = 0
+  const capacityWaiters = new Set()
+  async function acquireCapacity(){
+    while(activeRequests>=capacity){
+      signal.throwIfAborted()
+      await new Promise((resolve,reject)=>{
+        const ready=()=>{capacityWaiters.delete(ready);signal.removeEventListener('abort',abort);resolve()}
+        const abort=()=>{capacityWaiters.delete(ready);reject(signal.reason)}
+        capacityWaiters.add(ready);signal.addEventListener('abort',abort,{once:true})
+      })
+    }
+    signal.throwIfAborted();activeRequests++
+    return ()=>{activeRequests--;for(const ready of [...capacityWaiters])ready()}
+  }
   const completed = new Map()
   let publishIndex = 0, publishing = Promise.resolve()
   const progress = (phase) => onProgress({ phase, processed, total: rows.length })
 
   async function extractFile(row) {
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; ;) {
       signal.throwIfAborted()
       if(stopped)return skipped
       if(cooldownUntil>now()){progress('waiting');await wait(cooldownUntil-now(),signal)}
@@ -41,15 +55,23 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       }
       signal.throwIfAborted()
       if(stopped)return skipped
+      const release = await acquireCapacity()
+      if(signal.aborted){release();signal.throwIfAborted()}
+      // Capacity waits may span a throttle or request window: recheck before sending.
+      if(stopped){release();return skipped}
+      if(cooldownUntil>now()||requests.length>=extractionRequestsPerWindow){release();continue}
       requests.push(now())
       progress('extracting')
       try {
         return await extract(row.file, signal)
       } catch (error) {
         signal.throwIfAborted()
-        if (error.response?.status !== 429 || attempt > 0) throw error
-        cooldownUntil = Math.max(cooldownUntil, now() + extractionWindowMs)
-      }
+        if(error.response?.status!==429)throw error
+        // Reduce once per throttle episode, rather than once per in-flight rejection.
+        if(now()>=cooldownUntil)capacity=Math.max(1,Math.floor(capacity/2))
+        cooldownUntil=Math.max(cooldownUntil,now()+extractionWindowMs)
+        if(attempt++>0)throw error
+      } finally {release()}
     }
   }
 
@@ -94,7 +116,7 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       publishReady()
     }
   }
-  const workers=Math.min(rows.length,Math.max(1,Math.min(5,Math.floor(concurrency)||1)))
+  const workers=Math.min(rows.length,Math.max(1,Math.min(10,Math.floor(concurrency)||1)))
   const outcomes=await Promise.allSettled(Array.from({length:workers},()=>worker()))
   const failure=outcomes.find(result=>result.status==='rejected')
   if(failure){await publishing.catch(()=>{});throw failure.reason}
