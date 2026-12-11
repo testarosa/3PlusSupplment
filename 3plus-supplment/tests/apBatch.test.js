@@ -117,9 +117,9 @@ test('uses two workers, preserves invoice identity and waits for both before fin
  const run=extractApBatchInvoices(extractionRows.slice(0,3),file=>new Promise(resolve=>{starts.push(file);active++;max=Math.max(max,active);releases.set(file,()=>{active--;resolve({file})})}),(id,result)=>results.push([id,result]),()=>{},{signal:new AbortController().signal,concurrency:2}).then(()=>{finished=true})
  assert.equal(starts.length,2);assert.equal(max,2)
  releases.get('invoice-1.pdf')();await new Promise(resolve=>setImmediate(resolve));assert.equal(starts.length,3);assert.equal(finished,false)
- releases.get('invoice-2.pdf')();await new Promise(resolve=>setImmediate(resolve));assert.equal(finished,false)
+ releases.get('invoice-2.pdf')();await new Promise(resolve=>setImmediate(resolve));assert.equal(finished,false);assert.equal(results.filter(([,r])=>r.phase==='extracted').length,0)
  releases.get('invoice-0.pdf')();await run
- assert.deepEqual(results.filter(([,r])=>r.phase==='extracted').map(([id,r])=>[id,r.draft.file]),[[1,'invoice-1.pdf'],[2,'invoice-2.pdf'],[0,'invoice-0.pdf']])
+ assert.deepEqual(results.filter(([,r])=>r.phase==='extracted').map(([id,r])=>[id,r.draft.file]),[[0,'invoice-0.pdf'],[1,'invoice-1.pdf'],[2,'invoice-2.pdf']])
 })
 test('fatal extraction failure stops new work and retains another in-flight result', async()=>{
  let complete;const started=[],events=[]
@@ -143,4 +143,20 @@ test('defaults to five workers, keeps the pool full, and never exceeds five even
   for(let i=0;i<14;i++){assert.ok(releases.has(i));releases.get(i)();await new Promise(resolve=>setImmediate(resolve));assert.ok(active<=5)}
   await run;assert.equal(peak,5);assert.equal(results.length,14);assert.ok(results.every(([id,file])=>id===file))
  }
+})
+
+test('prepares mappings and publishes in upload order without slowing background extraction',async()=>{
+ const releases=new Map(),started=[],prepared=[],published=[];let finishFirst
+ const rows=Array.from({length:7},(_,id)=>({id,file:id}))
+ const run=extractApBatchInvoices(rows,file=>new Promise(resolve=>{started.push(file);releases.set(file,()=>resolve({file}))}),(id,result)=>{if(result.phase==='extracted')published.push([id,result.draft.file])},()=>{},{signal:new AbortController().signal,prepare:async(draft,signal,row)=>{prepared.push(row.id);if(row.id===0)await new Promise(resolve=>{finishFirst=resolve});return draft}})
+ assert.equal(started.length,5)
+ for(const id of [4,3,2,1,0,5,6]){assert.ok(releases.has(id));releases.get(id)();await new Promise(resolve=>setImmediate(resolve))}
+ assert.equal(started.length,7);assert.deepEqual(prepared,[0]);assert.deepEqual(published,[])
+ finishFirst();await run
+ assert.deepEqual(prepared,[0,1,2,3,4,5,6]);assert.deepEqual(published,rows.map(row=>[row.id,row.file]))
+})
+test('an earlier failed invoice does not block later completed invoices from publishing in order',async()=>{
+ const rows=extractionRows.slice(0,3),events=[]
+ await extractApBatchInvoices(rows,async file=>{if(file==='invoice-0.pdf'){await new Promise(resolve=>setImmediate(resolve));throw Error('Unreadable')}return {file}},(id,result)=>{if(result.phase!=='extracting')events.push([id,result.phase])},()=>{},{signal:new AbortController().signal})
+ assert.deepEqual(events,[[0,'failed'],[1,'extracted'],[2,'extracted']])
 })

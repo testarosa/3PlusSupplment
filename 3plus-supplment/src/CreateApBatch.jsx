@@ -183,9 +183,8 @@ export default function CreateApBatch() {
       if (!codeCache.has(code)) codeCache.set(code, findApBillingCodes(code, signal).catch(error => { codeCache.delete(code); throw error }))
       return codeCache.get(code)
     }
-    async function extractAndCheck(file, signal) {
-      let draft = await extractApInvoiceDocument(file, signal)
-      draft = await requestMapping(draft, signal, file.name)
+    async function prepareAndCheck(draft, signal, row) {
+      draft = await requestMapping(draft, signal, row.file.name)
       try {
         const preparation = await prepareMappedApBatchExtraction(draft, {
           findShipments: findApShipmentOptions, findBillingCodes: verifyCode, signal,
@@ -197,7 +196,7 @@ export default function CreateApBatch() {
       }
     }
     try {
-      await extractApBatchInvoices(queuedForExtraction, extractAndCheck, (id, result) => {
+      await extractApBatchInvoices(queuedForExtraction, extractApInvoiceDocument, (id, result) => {
         if (!mounted.current) return
         if (result.phase === 'extracted') {
           const { draft, preparation } = result.draft
@@ -206,7 +205,7 @@ export default function CreateApBatch() {
         }
         const error = result.phase === 'failed' ? apExtractionError(result.error) : ''
         updateRow(id, { extraction: { ...result, error } })
-      }, (progress) => { if (mounted.current) setExtractionProgress(progress) }, { signal: controller.signal })
+      }, (progress) => { if (mounted.current) setExtractionProgress(progress) }, { signal: controller.signal, prepare: prepareAndCheck })
     } catch (error) {
       if (!mounted.current) return
       setRows((current) => current.map((row) => row.extraction?.phase === 'extracting'

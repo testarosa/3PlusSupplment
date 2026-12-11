@@ -18,11 +18,13 @@ function waitForExtractionWindow(ms, signal) {
 }
 
 export async function extractApBatchInvoices(rows, extract, onResult, onProgress, {
-  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 5,
+  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 5, prepare = async draft => draft,
 }) {
   const requests = []
   let processed = 0, next = 0, stopped = false, cooldownUntil = 0
   const skipped = Symbol('stopped extraction')
+  const completed = new Map()
+  let publishIndex = 0, publishing = Promise.resolve()
   const progress = (phase) => onProgress({ phase, processed, total: rows.length })
 
   async function extractFile(row) {
@@ -51,29 +53,52 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
     }
   }
 
+  function publishReady(){
+    publishing=publishing.then(async()=>{
+      while(completed.has(publishIndex)){
+        signal.throwIfAborted()
+        const index=publishIndex++,row=rows[index],result=completed.get(index)
+        completed.delete(index)
+        if(result.phase==='extracted'){
+          try{
+            const draft=await prepare(result.draft,signal,row)
+            signal.throwIfAborted()
+            onResult(row.id,{phase:'extracted',draft})
+          }catch(error){
+            signal.throwIfAborted()
+            if([401,403,429,503].includes(error.response?.status))stopped=true
+            onResult(row.id,{phase:'failed',error})
+          }
+        }else onResult(row.id,result)
+        if(result.phase!=='pending')processed++
+        progress('extracting')
+      }
+    })
+    // A mapping prompt may reject before all network workers finish.
+    publishing.catch(()=>{})
+  }
   async function worker(){
     while(!stopped&&next<rows.length){
       signal.throwIfAborted()
-      const row=rows[next++]
+      const index=next++,row=rows[index]
       onResult(row.id,{phase:'extracting'})
       try{
         const draft=await extractFile(row)
         signal.throwIfAborted()
-        if(draft===skipped){onResult(row.id,{phase:'pending'});break}
-        onResult(row.id,{phase:'extracted',draft})
+        completed.set(index,draft===skipped?{phase:'pending'}:{phase:'extracted',draft})
       }catch(error){
         signal.throwIfAborted()
         if([401,403,429,503].includes(error.response?.status))stopped=true
-        onResult(row.id,{phase:'failed',error})
+        completed.set(index,{phase:'failed',error})
       }
-      processed++
-      progress('extracting')
+      publishReady()
     }
   }
   const workers=Math.min(rows.length,Math.max(1,Math.min(5,Math.floor(concurrency)||1)))
   const outcomes=await Promise.allSettled(Array.from({length:workers},()=>worker()))
   const failure=outcomes.find(result=>result.status==='rejected')
-  if(failure)throw failure.reason
+  if(failure){await publishing.catch(()=>{});throw failure.reason}
+  await publishing
   signal.throwIfAborted()
   progress('finished')
 }
