@@ -55,11 +55,12 @@ static class OceanMblExtraction
     }
     private static bool ValidHouses(JsonElement houses){
         if(houses.ValueKind!=JsonValueKind.Array||houses.GetArrayLength()>30)return false;
-        var strings=new[]{"fHblno","fAmsblno","fIsfno","fCustRefNo","fReceiptPlace","fCommodity","fPunit","fMark","fMarkPkg","fDescription","fMarkGross","fMarkMeasure"};
+        var strings=new[]{"fHblno","fAmsblno","fIsfno","fCustRefNo","fReceiptPlace","fCommodity","fPunit","fMark","fMarkPkg","fDescription","fMarkGross","fMarkMeasure","fItno","fItplace"};
         var numbers=new[]{"fPkgs","fKgs","fLbs","fCbm"};
         foreach(var house in houses.EnumerateArray()){
             foreach(var field in house.GetProperty("fields").EnumerateObject()){
                 if(strings.Contains(field.Name)){if(field.Value.ValueKind is not(JsonValueKind.String or JsonValueKind.Null)||field.Value.GetString()?.Length>10000)return false;}
+                else if(field.Name=="fItdate") { if(field.Value.ValueKind!=JsonValueKind.Null && (field.Value.ValueKind!=JsonValueKind.String || !DateOnly.TryParseExact(field.Value.GetString(),"yyyy-MM-dd",out var date) || date.Year<1900 || date>new DateOnly(2079,6,6)))return false; }
                 else if(numbers.Contains(field.Name)){if(!ValidCargo(field.Value,field.Name=="fPkgs"))return false;}
                 else return false;
             }

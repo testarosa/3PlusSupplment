@@ -1,5 +1,6 @@
 import {newInboundRow} from './oceanInboundData.js'
 import {groupHouseSources} from './oceanHblImport.js'
+import {AI_DEFAULT_CONTAINER_SIZE,aiContainerSize} from './oceanAiDefaults.js'
 export const mblImportFields=['fMblno','fAgentRefNo','fmCommodity','fVessel','fVoyage','fLoadingPort','fDisCharge','fFinalDest','fEtd','fEta','fFeta','fLclfcl','fMoveType']
 export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'')
 export const normalizeMblMoveType=value=>typeof value==='string'&&/^CY\s*\/\s*DOOR$/i.test(value.trim())?'DOOR':value
@@ -22,12 +23,13 @@ export function groupMblExtractions(results){
    if(!group.containers.has(key))group.containers.set(key,{key,values:{}})
    const container=group.containers.get(key)
    for(const field of ['fContainerNo','fConType','fSealNo','fPkgs','fKgs','fLbs'])if(row[field]!=null&&String(row[field]).trim()!==''){
-    const values=container.values[field]??=[];if(!values.some(option=>option.value===row[field]))values.push({value:row[field],source:name})
+    const value=field==='fConType'?aiContainerSize(row[field]):row[field]
+    const values=container.values[field]??=[];if(!values.some(option=>option.value===value))values.push({value,source:name})
    }
   }
   group.warnings.push(...(shipment.warnings||[]).map(w=>`${name}: ${w}`))
  }
- return [...groups.values()].map(group=>({...group,houses:groupHouseSources(group.houseSources),containers:[...group.containers.values()]}))
+ return [...groups.values()].map(group=>({...group,houses:groupHouseSources(group.houseSources),containers:[...group.containers.values()].map(row=>({...row,values:{...row.values,fConType:row.values.fConType||[{value:AI_DEFAULT_CONTAINER_SIZE,source:'Default'}]}}))}))
 }
 export function applyMblImport(document,schema,{fields,agent,carrier,containers,locations={},companySources}){
  if(document.master.fields.fMblno&&mblKey(document.master.fields.fMblno)!==mblKey(fields.fMblno||document.master.fields.fMblno))throw Error('This is a different master B/L. Open New master B/L to import that shipment.')
@@ -57,8 +59,9 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
   if(!/^[A-Z]{4}\d{7}$/.test(mblKey(values.fContainerNo)))throw Error(`Check container number ${values.fContainerNo}. Use four letters and seven digits.`)
   if(seen.has(mblKey(values.fContainerNo)))continue
   const row=newInboundRow(schema.container)
+  if(Object.hasOwn(row.fields,'fConType'))row.fields.fConType=AI_DEFAULT_CONTAINER_SIZE
   for(const field of schema.container)if(Object.hasOwn(values,field.name)&&values[field.name]!=null){
-   const value=values[field.name];if(field.maxLength>0&&String(value).length>field.maxLength)throw Error(`${field.label} is too long.`)
+   const value=field.name==='fConType'&&String(values[field.name]).trim()?aiContainerSize(values[field.name]):values[field.name];if(field.maxLength>0&&String(value).length>field.maxLength)throw Error(`${field.label} is too long.`)
    if(field.kind==='number'&&(!Number.isFinite(Number(value))||Number(value)<0))throw Error(`Check container ${field.label}.`)
    row.fields[field.name]=value
   }

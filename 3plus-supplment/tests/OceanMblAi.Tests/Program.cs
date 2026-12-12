@@ -21,6 +21,10 @@ var good="""{"shipments":[{"fields":{"fMblno":"EGLV123","fEtd":"2026-12-10"},"sh
 Check(OceanMblExtraction.Read(good)!=null,"Reliable MBL accepted.");Check(OceanMblExtraction.Read(good.Replace("2026-12-10","2026-02-30"))==null,"Invalid date rejected.");Check(OceanMblExtraction.Read(good.Replace("fEtd","fAgent"))==null,"AI cannot supply company IDs.");
 var houseDraft="""{"complete":true,"shipments":[],"unassignedHouses":[{"fields":{"fHblno":"HBL1","fPkgs":18},"parties":{"shipperName":"SHIPPER"},"containers":[{"containerNumber":"TEMU7664809","fPkgs":18}],"warnings":[]}]}""";
 Check(OceanMblExtraction.Read(houseDraft)!=null,"Unassigned HBLs can be reviewed without inventing a master.");
+var itDraft=houseDraft.Replace("\"fHblno\":\"HBL1\"","\"fHblno\":\"HBL1\",\"fItno\":\"IT123456789\",\"fItdate\":\"2026-12-11\",\"fItplace\":\"LOS ANGELES\"");
+Check(OceanMblExtraction.Read(itDraft)!=null,"House I.T. number, date and place are accepted.");
+Check(OceanMblExtraction.Read(itDraft.Replace("2026-12-11","2026-02-30"))==null,"Invalid I.T. date is rejected.");
+Check(OceanMblExtraction.Read(itDraft.Replace("2026-12-11","2080-01-01"))==null,"I.T. dates respect the PLUS date range.");
 Check(OceanMblExtraction.Read(houseDraft.Replace("\"complete\":true","\"complete\":false"))==null,"Incomplete extraction rejected.");
 Check(OceanMblExtraction.Read(houseDraft.Replace("\"fPkgs\":18","\"fPkgs\":18.5"))==null,"Fractional package quantities rejected.");
 Check(OceanMblExtraction.Read(houseDraft.Replace("\"fHblno\":\"HBL1\"","\"fHblno\":\"HBL1\",\"fCustomer\":123"))==null,"HBL company IDs cannot be supplied by AI.");

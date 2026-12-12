@@ -1,5 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+
+test('AI review defaults missing size to 40HQ and standardizes high-cube aliases without overriding other sizes',()=>{
+ const result=(name,size)=>({name,data:{shipments:[{fields:{fMblno:'MBL1'},containers:[{fContainerNo:'ABCD1234567',fConType:size}],houses:[],warnings:[]}]}})
+ assert.equal(groupMblExtractions([result('unknown.pdf',null)])[0].containers[0].values.fConType[0].value,'40HQ')
+ const explicit=groupMblExtractions([result('unknown.pdf',null),result('typed.pdf','20GP')])[0].containers[0].values.fConType
+ assert.deepEqual(explicit.map(option=>option.value),['20GP'])
+ const aliases=groupMblExtractions([result('A.pdf','40HC'),result('B.xls','40HQ')])[0].containers[0].values.fConType
+ assert.deepEqual(aliases.map(option=>option.value),['40HQ'])
+})
+
+test('applying AI containers uses 40HQ by default and retains explicit sizes and existing containers',()=>{
+ const old=document();old.containers=[{key:'existing',fields:{fContainerNo:'AAAA1234567',fConType:'20GP'}}]
+ const next=applyMblImport(old,schema,{fields:{},containers:[{fContainerNo:'ABCD1234567'},{fContainerNo:'EFGH1234567',fConType:'40HC'},{fContainerNo:'IJKL1234567',fConType:'40FR'}]})
+ assert.deepEqual(next.containers.map(row=>row.fields.fConType),['20GP','40HQ','40HQ','40FR'])
+})
 import {groupMblExtractions,applyMblImport,houseUploadExtraction,needsMblLocationMapping} from '../src/oceanMblImport.js'
 const schema={master:['fMblno','fVessel','fLoadingPort','fEtd'].map(name=>({name,kind:name==='fEtd'?'date':'text',maxLength:100})),container:[{name:'fContainerNo'},{name:'fConType'},{name:'fSealNo'},{name:'fPkgs',kind:'number'}]}
 const document=()=>({master:{id:12,key:'m12',fields:{fMblno:'EGLV123',fAgent:5,fCarrier:6,fVessel:'OLD',fLoadingPort:'OLD PORT',fLcode:99}},containers:[],houses:[{id:3}],charges:[{id:4}],companies:{5:'Existing'},bondNumbers:{}})

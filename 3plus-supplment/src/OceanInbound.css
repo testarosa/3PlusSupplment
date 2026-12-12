@@ -109,3 +109,7 @@
 .oi-ai-company-card.is-required-missing>h4{color:#b42318}.oi-ai-company-card.is-required-missing>.oi-field input,.oi-ai-company-card.is-required-missing>.oi-field select{border-color:#d92d20;background:#fff5f3}
 
 .oi-ai-fields tr.is-required-missing>th{color:#b42318}.oi-ai-fields select[aria-invalid=true]{border-color:#d92d20;background:#fff5f3}
+
+.oi-house-it-prefill{border:1px solid #cddbd2;border-radius:8px;padding:14px;margin:18px 0}.oi-house-it-prefill legend{font-weight:700;font-size:14px}.oi-house-it-prefill small{display:block;margin-top:10px;color:#596f62;font-size:12px}.oi-house-it-prefill .oi-lookup input{width:100%;box-sizing:border-box}
+
+.oi-house-it-prefill .oi-house-import-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.oi-house-it-prefill .oi-wide{grid-column:1/-1}@media(max-width:750px){.oi-house-it-prefill .oi-house-import-fields{grid-template-columns:1fr}}

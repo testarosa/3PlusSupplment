@@ -1,5 +1,7 @@
 import {newInboundHouse,newInboundRow} from './oceanInboundData.js'
-export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure']
+import {AI_DEFAULT_CONTAINER_SIZE} from './oceanAiDefaults.js'
+export const hblInBondFields=['fItno','fItdate','fItplace']
+export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure',...hblInBondFields]
 export const housePartyFields={customer:{name:'customerName',id:'fCustomer'},shipper:{name:'shipperName',id:'fShipper',companion:'fSname'},consignee:{name:'consigneeName',id:'fConsignee',companion:'fCname'},notify:{name:'notifyName',id:'fNotify',companion:'fNname'},broker:{name:'brokerName',id:'fBroker',companion:'fBname'}}
 export const houseBillKey=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'')
 export function initialHouseParties(parties){
@@ -40,6 +42,7 @@ export function applyReviewedHouses(document,schema,reviews){
   for(const field of schema.house){if(!hblFields.includes(field.name)||!Object.hasOwn(review.fields,field.name))continue;const value=review.fields[field.name];if(value==null||value==='')continue
    if(field.maxLength>0&&String(value).length>field.maxLength)throw Error(`${number}: ${field.label} exceeds ${field.maxLength} characters.`)
    if(field.kind==='number'&&(!Number.isFinite(Number(value))||Number(value)<0||field.name==='fPkgs'&&!Number.isInteger(Number(value))))throw Error(`${number}: check ${field.label}.`)
+   if(field.kind==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(String(value))||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value||value<'1900-01-01'||value>'2079-06-06'))throw Error(`${number}: check ${field.label}.`)
    house.fields[field.name]=field.kind==='number'?Number(value):String(value).trim()
   }
   for(const [role,field] of Object.entries(housePartyFields)){
@@ -52,7 +55,7 @@ export function applyReviewedHouses(document,schema,reviews){
   const linked=new Set()
   for(const allocation of review.containers||[]){if(!allocation.include)continue;const number=houseBillKey(allocation.containerNumber);if(!/^[A-Z]{4}\d{7}$/.test(number))throw Error(`${house.fields.fHblno}: check container ${number}.`)
    let master=containers.find(row=>houseBillKey(row.fields.fContainerNo)===number)
-   if(!master){master=newInboundRow(schema.container);master.fields.fContainerNo=number;containers.push(master)}
+   if(!master){master=newInboundRow(schema.container);master.fields.fContainerNo=number;if(Object.hasOwn(master.fields,'fConType'))master.fields.fConType=AI_DEFAULT_CONTAINER_SIZE;containers.push(master)}
    if(linked.has(master.key))throw Error(`${house.fields.fHblno}: duplicate container allocation.`);linked.add(master.key)
    const row={...newInboundRow(schema.allocation),containerKey:master.key}
    for(const field of schema.allocation){const value=allocation[field.name];if(value==null||value==='')continue;if(!Number.isFinite(Number(value))||Number(value)<0||field.name==='fPkgs'&&!Number.isInteger(Number(value)))throw Error(`${house.fields.fHblno}: check allocated ${field.label}.`);row.fields[field.name]=Number(value)}

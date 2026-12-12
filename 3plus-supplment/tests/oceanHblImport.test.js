@@ -5,6 +5,19 @@ import {groupMblExtractions} from '../src/oceanMblImport.js'
 const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCommodity',kind:'text',maxLength:100},{name:'fCustomer',kind:'company'},{name:'fShipper',kind:'company',companion:'fSname',companionMaxLength:50}],container:[{name:'fContainerNo'}],allocation:[{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCbm',kind:'number'}]}
 const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
 const review=(number,pkgs)=>({include:true,fields:{fHblno:number,fPkgs:pkgs,fKgs:0},partyNames:{shipperName:'ECOPLASTIC'},companies:{},containers:[{include:true,containerNumber:'TEMU7664809',fPkgs:pkgs,fKgs:0}]})
+
+test('I.T. values group and apply to their own house; invalid dates and long places are rejected',()=>{
+ const itSchema={...schema,house:[...schema.house,{name:'fItno',kind:'text',maxLength:30,label:'I.T. No.'},{name:'fItdate',kind:'date',label:'I.T. Date'},{name:'fItplace',kind:'text',maxLength:30,label:'I.T. Place'}]}
+ const first=review('H1',18),second=review('H2',18)
+ Object.assign(first.fields,{fItno:'IT123456789',fItdate:'2026-12-11',fItplace:'LOS ANGELES'})
+ const grouped=groupHouseSources([{name:'house.pdf',house:{fields:first.fields,parties:{},containers:[],warnings:[]}}])[0]
+ assert.equal(grouped.values.fItno[0].value,'IT123456789');assert.equal(grouped.values.fItdate[0].value,'2026-12-11')
+ const next=applyReviewedHouses(doc(),itSchema,[first,second])
+ assert.equal(next.houses[0].fields.fItno,'IT123456789');assert.equal(next.houses[0].fields.fItdate,'2026-12-11');assert.equal(next.houses[0].fields.fItplace,'LOS ANGELES')
+ assert.equal(next.houses[1].fields.fItdate,null);assert.equal(next.houses[1].fields.fItno,'')
+ first.fields.fItdate='2026-02-30';assert.throws(()=>applyReviewedHouses(doc(),itSchema,[first]),/I.T. Date/)
+ first.fields.fItdate='2026-12-11';first.fields.fItplace='X'.repeat(31);assert.throws(()=>applyReviewedHouses(doc(),itSchema,[first]),/I.T. Place/)
+})
 test('two houses share one master container with separate amounts and stable allocations',()=>{
  const original=doc(),next=applyReviewedHouses(original,schema,[review('H1',18),review('H2',18)])
  assert.equal(next.houses.length,2);assert.equal(next.containers.length,1);assert.equal(next.houses[0].containers[0].containerKey,'c1');assert.equal(next.houses[1].containers[0].containerKey,'c1');assert.equal(next.houses[0].fields.fPkgs,18);assert.equal(next.houses[1].fields.fPkgs,18);assert.equal(next.houses[0].fields.fKgs,0);assert.equal(next.houses[0].fields.fSname,'ECOPLASTIC');assert.equal(original.houses.length,0);assert.equal(next.charges,original.charges)
