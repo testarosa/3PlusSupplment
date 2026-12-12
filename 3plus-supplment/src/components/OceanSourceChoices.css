@@ -1,0 +1,11 @@
+.oi-source-conflict{display:grid;gap:8px;padding:12px;border:1px solid #d4ad61;border-radius:8px;background:#fffaf0;margin:6px 0}
+.oi-source-conflict>strong{font-size:13px;color:#785318}
+.oi-source-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:8px;min-width:0}
+.oi-source-options button{display:grid;align-content:start;gap:7px;text-align:left;padding:12px;border:1px solid #c6cec8;border-radius:6px;background:#fff;color:#243d30;min-width:0;cursor:pointer;font:inherit}
+.oi-source-options button:hover:not(:disabled){border-color:#216652;background:#f2f8f4}
+.oi-source-options button:focus-visible{outline:2px solid #216652;outline-offset:2px}
+.oi-source-options button.is-selected{border:2px solid #216652;padding:11px;background:#edf7f1}
+.oi-source-options .oi-source-filename{font-size:12px;font-weight:600;overflow-wrap:anywhere;color:#52665b}
+.oi-source-options .oi-source-value{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;color:#172e23}
+.oi-source-options .oi-source-state{font-size:12px;font-weight:700;color:#216652}
+.oi-source-options button:disabled{cursor:default;opacity:.65}
