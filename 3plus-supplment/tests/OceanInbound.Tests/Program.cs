@@ -73,6 +73,7 @@ Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Fin
 Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Vessel=""}),"Missing selected vessel");
 var maxSelection=Enumerable.Range(1,101).Select(id=>new InboundScheduleRow(id,"revision")).ToList();
 Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Shipments=maxSelection}),"Schedule batch limit");
+
 Console.WriteLine($"PASS: {passed} ocean inbound schema, validation, ownership, precision and revision checks. No database writes performed.");
 
 // Location mapping normalization, role isolation and PLUS-only source identifiers.
@@ -105,3 +106,11 @@ if(args.Length==1&&args[0]=="--mapping-sql"){
  Check(Convert.ToInt32(await count.ExecuteScalarAsync())==0,"Mapping integration checks roll back all test rows");
 }
 Console.WriteLine($"Ocean inbound + location mapping checks: {passed} passed");
+
+var creationGoods=OceanInboundCreation.DefaultGoods(30,new[]{20,20,21,0},new[]{21}).ToList();
+Check(creationGoods.Count==1&&creationGoods[0].FOihblid==30&&creationGoods[0].FCntrlinkId==20,"Creation goods only cover distinct allocated containers without operator goods");
+Check(creationGoods[0].FPono=="N/A"&&creationGoods[0].FShipUnit=="PLTS"&&creationGoods[0].Rowguid!=Guid.Empty,"PLUS creation goods defaults");
+Check(!OceanInboundCreation.DefaultGoods(31,Array.Empty<int>(),Array.Empty<int>()).Any(),"Unallocated house does not inherit other master containers");
+var creationMemo=OceanInboundCreation.History(30,"T_OIHMAIN","ryan",new DateTime(2026,12,11,9,30,0));
+Check(creationMemo.FTbid==30&&creationMemo.FTbname=="T_OIHMAIN"&&creationMemo.FTitle=="Update History"&&creationMemo.FContents=="12/11/2026 09:30 BY ryan"&&creationMemo.FU1id=="ryan"&&creationMemo.Rowguid!=Guid.Empty,"PLUS history uses signed-in operator and correct house ID");
+Console.WriteLine("Ocean inbound creation checks passed.");

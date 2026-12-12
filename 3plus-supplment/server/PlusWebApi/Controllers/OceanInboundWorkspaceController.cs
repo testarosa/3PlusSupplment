@@ -171,6 +171,8 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
             if(creating){
                 var branch=await db.TUsers.AsNoTracking().Where(user=>user.FUserId==actor).Select(user=>user.FBranch).SingleOrDefaultAsync(token);
                 if(string.IsNullOrWhiteSpace(branch))throw new InboundValidationException("The signed-in PLUS user needs a branch before creating a shipment.");
+                var duplicate=await db.TOimmains.AsNoTracking().Where(master=>master.FBranch==branch&&master.FMblno.Trim().ToUpper()==graph.Master.FMblno.Trim().ToUpper()).Select(master=>new {master.FId,master.FRefNo}).FirstOrDefaultAsync(token);
+                if(duplicate is not null)return Conflict(new ProblemDetails{Title=$"Master B/L already exists as {duplicate.FRefNo} (ID {duplicate.FId}). Open that shipment to add house bills; no new shipment was created."});
                 graph.Master.FBranch=branch;graph.Master.FRefNo=await AllocateReference(branch,token);
                 if(graph.Master.FRefNo.Length>20||await db.TOimmains.AnyAsync(master=>master.FRefNo==graph.Master.FRefNo,token))
                     throw new InboundValidationException("The generated reference conflicts with an existing shipment or exceeds the PLUS reference limit. Ask an administrator to review the reference counter.");
@@ -181,6 +183,7 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
             if(wasClosed!=OceanInboundDocuments.Flag(graph.Master.FFileClosed))graph.Master.FClosedBy=OceanInboundDocuments.Flag(graph.Master.FFileClosed)?actor:"";
             await db.SaveChangesAsync(token);
             var masterId=graph.Master.FId;
+            if(creating)db.TMemos.Add(OceanInboundCreation.History(masterId,"T_OIMMAIN",actor,now));
             var containerMap=new Dictionary<string,TOimcontainer>(StringComparer.Ordinal);
             foreach(var row in request.Containers){
                 var entity=row.Id>0?graph.Containers.Single(container=>container.FId==row.Id):OceanInboundDocuments.New<TOimcontainer>();
@@ -205,6 +208,12 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
                 Sync(graph.Goods.Where(row=>row.FOihblid==house.FId).ToList(),houseRow.Goods,OceanInboundSchema.Goods,service,(entity,row)=>{
                     entity.FOihblid=house.FId;entity.FCntrlinkId=string.IsNullOrEmpty(row.ContainerKey)?0:containerMap[row.ContainerKey].FId;
                 });
+                if(houseRow.Id==0){
+                    var allocated=houseRow.Containers.Select(row=>containerMap[row.ContainerKey!].FId);
+                    var covered=houseRow.Goods.Where(row=>!string.IsNullOrEmpty(row.ContainerKey)).Select(row=>containerMap[row.ContainerKey!].FId);
+                    db.TOihponos.AddRange(OceanInboundCreation.DefaultGoods(house.FId,allocated,covered));
+                    db.TMemos.Add(OceanInboundCreation.History(house.FId,"T_OIHMAIN",actor,now));
+                }
                 house.FSelectContainer=houseRow.Containers.Count>0?"1":"";
             }
             // Detail removals are applied before deleting now-unreferenced master containers.
