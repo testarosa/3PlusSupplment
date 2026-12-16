@@ -50,6 +50,19 @@
 .oi-review-facts dt { font-size: 11px; color: var(--oi-muted); }
 .oi-review-facts dd { margin: 2px 0 0; font-size: 13px; font-weight: 600; }
 .oi-review-hint { color: var(--oi-muted); }
+.oi-review-houses { grid-column: 1 / -1; min-width: 0; }
+.oi-review-houses h4 {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--oi-green);
+  margin: 14px 0 6px;
+  overflow-wrap: anywhere;
+}
+.oi-review-houses dd + dt { margin-top: 8px; }
+@media (min-width: 800px) {
+  .oi-review-houses .oi-review-facts { grid-template-columns: 1.1fr 1.1fr 1.2fr .8fr; }
+}
 .oi-review-dialog > footer { justify-content: flex-end; margin-top: 16px; }
 .oi-review-dialog > footer a { text-decoration: none; }
 @media (max-width: 640px) {

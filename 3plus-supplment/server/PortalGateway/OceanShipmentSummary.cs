@@ -15,7 +15,14 @@ static class OceanShipmentSummary
         Zero house bills or containers can be legitimate. If worth checking, ask the operator to confirm; do not call either an error.
         Use an empty checks list when the facts do not suggest anything to check. Never invent shipment details or say you verified them against source documents.
         """;
-    private const string ShipmentInstructions = "Review this master shipment's route, schedule and shipment size.";
+    private const string ShipmentInstructions = """
+        Review the master route, schedule and shipment size and every saved House B/L in houses.
+        Summarize the houses together, highlighting differences and shared issues. Identify affected House B/Ls
+        by their exact houseBill in checks. Group similar checks when needed. The operator sees every saved house below.
+        Check each house's customer, cargo, linked containers, destination and dates. Do not substitute master values
+        for missing house values. Houses can share containers and have different destinations or dates.
+        A recorded release date does not confirm customs clearance. Do not assume a broker is required.
+        """;
     private const string HouseInstructions = """
         Review only the selected House B/L. Vessel, ports, ETD and port ETA are from the master shipment.
         Final destination, final ETA, cargo, customer, release date, last free day and container count belong to this house.

@@ -5,6 +5,26 @@ import './OceanShipmentSummary.css'
 
 const date = value => value?.slice(0, 10) || 'Not recorded'
 
+function HouseList({ houses, listRef }) {
+  return <section className="oi-review-houses" ref={listRef} tabIndex={-1}>
+    <h3>House B/Ls ({houses.length})</h3>
+    {!houses.length && <p>No House B/Ls are saved on this shipment.</p>}
+    {houses.map((house, index) => <article key={index}>
+      <h4>{index + 1}. {house.houseBill?.trim() || 'B/L number missing'} · {house.closed ? 'Closed' : 'Open'}</h4>
+      <dl className="oi-review-facts">
+        <div><dt>Customer</dt><dd>{house.customer?.trim() || 'Not recorded'}</dd>
+          <dt>Customs broker</dt><dd>{house.brokerRecorded ? 'Recorded' : 'Not recorded'}</dd></div>
+        <div><dt>Commodity</dt><dd>{house.commodity?.trim() || 'Not recorded'}</dd>
+          <dt>Packages · Linked containers</dt><dd>{house.packages} {house.packageUnit} · {house.containerCount}</dd></div>
+        <div><dt>Gross weight (kg) · Volume (CBM)</dt><dd>{house.grossKgs} · {house.volumeCbm}</dd>
+          <dt>Final destination · ETA</dt><dd>{house.finalDestination?.trim() || 'Not recorded'} · {date(house.finalEta)}</dd></div>
+        <div><dt>Release date</dt><dd>{date(house.releaseDate)}</dd>
+          <dt>Last free day</dt><dd>{date(house.lastFreeDay)}</dd></div>
+      </dl>
+    </article>)}
+  </section>
+}
+
 function SavedShipmentFacts({ facts, isHouse }) {
   const rows = [
     ['Reference', facts.reference],
@@ -46,6 +66,7 @@ function SavedShipmentFacts({ facts, isHouse }) {
 
 export default function OceanShipmentSummary({ shipment, onClose, isCurrentShipment }) {
   const dialog = useRef(null)
+  const houseList = useRef(null)
   const titleId = useId()
   const [attempt, retry] = useState(0)
   const [result, setResult] = useState(null)
@@ -93,7 +114,13 @@ export default function OceanShipmentSummary({ shipment, onClose, isCurrentShipm
               : <p>AI flagged no specific items. Compare the saved details with your shipment documents.</p>}
             <p className="oi-review-hint">Review the points above against your B/L and shipping documents before making any changes.</p>
           </> : <p role="status">{message || 'The AI summary is unavailable.'}</p>}
+          {!isHouse && facts.houses?.length > 0 && <button type="button" className="oi-button"
+            onClick={() => {
+              houseList.current.focus({ preventScroll: true })
+              houseList.current.scrollIntoView({ block: 'start' })
+            }}>Review House B/Ls ({facts.houses.length})</button>}
         </section>
+        {!isHouse && Array.isArray(facts.houses) && <HouseList houses={facts.houses} listRef={houseList} />}
       </div>}
       <footer>
         {current && !summary && <button type="button" className="oi-button" onClick={() => retry(value => value + 1)}>Try again</button>}

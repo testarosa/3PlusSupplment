@@ -156,6 +156,28 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
                 freightHold = master.FOfrtHold == "Y" || master.FOfrtHold == "1" || master.FOfrtHold == "T",
                 houseCount = db.TOihmains.Count(house => house.FOimblid == master.FId),
                 housesWithoutCustomer = db.TOihmains.Count(house => house.FOimblid == master.FId && house.FCustomer <= 0),
+                houses = db.TOihmains.Where(house => house.FOimblid == master.FId)
+                    .OrderBy(house => house.FHblno).ThenBy(house => house.FId)
+                    .Select(house => new
+                    {
+                        houseBill = house.FHblno,
+                        customer = db.TCompanies.Where(company => company.FId == house.FCustomer)
+                            .Select(company => company.FSname).FirstOrDefault(),
+                        closed = house.FFileClosed == "Y" || house.FFileClosed == "1" || house.FFileClosed == "T",
+                        brokerRecorded = house.FBroker > 0 || (house.FBname != null && house.FBname.Trim() != ""),
+                        finalDestination = house.FFinalDest,
+                        finalEta = house.FFeta,
+                        releaseDate = house.FRlsdate,
+                        lastFreeDay = house.FLastFreeday,
+                        commodity = house.FCommodity,
+                        packages = house.FPkgs,
+                        packageUnit = house.FPunit,
+                        grossKgs = house.FKgs,
+                        volumeCbm = house.FCbm,
+                        containerCount = db.TOihcontainers.Where(allocation => allocation.FOihblid == house.FId &&
+                            db.TOimcontainers.Any(container => container.FId == allocation.FOimcntId && container.FOimblid == house.FOimblid))
+                            .Select(allocation => allocation.FOimcntId).Distinct().Count()
+                    }).ToList(),
                 containerCount = db.TOimcontainers.Count(container => container.FOimblid == master.FId),
             }).SingleOrDefaultAsync(token);
         return facts is null
