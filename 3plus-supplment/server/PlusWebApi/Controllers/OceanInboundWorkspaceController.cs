@@ -99,13 +99,7 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
     [HttpGet("shipments")]
     public async Task<IActionResult> Search([FromQuery]string? search,[FromQuery]string? status,[FromQuery]string? vessel,[FromQuery]int page=1,[FromQuery]int pageSize=20,CancellationToken token=default)
     {
-        var key = configuration["AccountsPayable:PortalWriteKey"];
-        if (string.IsNullOrWhiteSpace(key)) return Problem(title: "Shipment search is not configured.", statusCode: 503);
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(Request.Headers["X-AP-Write-Key"].ToString())))
-            return StatusCode(403);
-        var actor = Request.Headers["X-AP-Operator"].ToString();
-        if (string.IsNullOrWhiteSpace(actor) || actor.Length > 10 || actor.Any(char.IsControl))
-            return BadRequest(new ProblemDetails { Title = "A valid signed-in employee ID is required." });
+        if (ValidateShipmentReader(out var actor) is { } rejected) return rejected;
         var branch = await FindOperatorBranch(actor, token);
         if (string.IsNullOrWhiteSpace(branch))
             return Problem(title: "Your PLUS user needs a branch to search ocean inbound shipments.", statusCode: 403);
@@ -130,6 +124,55 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
                 houseCount=db.TOihmains.Count(house=>house.FOimblid==master.FId),containerCount=db.TOimcontainers.Count(container=>container.FOimblid==master.FId),
             }).ToListAsync(token);
         return Ok(new {items,branch,page,pageSize,totalCount,totalPages=(int)Math.Ceiling((double)totalCount/pageSize)});
+    }
+
+    [HttpGet("shipments/{id:int}/summary-facts")]
+    public async Task<IActionResult> GetSummaryFacts(int id, CancellationToken token)
+    {
+        if (ValidateShipmentReader(out var actor) is { } rejected) return rejected;
+        var branch = await FindOperatorBranch(actor, token);
+        if (string.IsNullOrWhiteSpace(branch))
+            return Problem(title: "Your PLUS user needs a branch to review shipments.", statusCode: 403);
+
+        var facts = await db.TOimmains.AsNoTracking()
+            .Where(master => master.FId == id && master.FBranch == branch)
+            .Select(master => new
+            {
+                reference = master.FRefNo,
+                masterBill = master.FMblno,
+                branch = master.FBranch,
+                vessel = master.FVessel,
+                voyage = master.FVoyage,
+                loadingPort = master.FLoadingPort,
+                dischargePort = master.FDisCharge,
+                finalDestination = master.FFinalDest,
+                etd = master.FEtd,
+                eta = master.FEta,
+                finalEta = master.FFeta,
+                moveType = master.FMoveType,
+                commodity = master.FMCommodity,
+                agent = db.TCompanies.Where(company => company.FId == master.FAgent).Select(company => company.FSname).FirstOrDefault(),
+                closed = master.FFileClosed == "Y" || master.FFileClosed == "1" || master.FFileClosed == "T",
+                freightHold = master.FOfrtHold == "Y" || master.FOfrtHold == "1" || master.FOfrtHold == "T",
+                houseCount = db.TOihmains.Count(house => house.FOimblid == master.FId),
+                housesWithoutCustomer = db.TOihmains.Count(house => house.FOimblid == master.FId && house.FCustomer <= 0),
+                containerCount = db.TOimcontainers.Count(container => container.FOimblid == master.FId),
+            }).SingleOrDefaultAsync(token);
+        return facts is null
+            ? NotFound(new ProblemDetails { Title = "Shipment not found in your branch." })
+            : Ok(facts);
+    }
+
+    private IActionResult? ValidateShipmentReader(out string actor)
+    {
+        actor = Request.Headers["X-AP-Operator"].ToString();
+        var key = configuration["AccountsPayable:PortalWriteKey"];
+        if (string.IsNullOrWhiteSpace(key)) return Problem(title: "Shipment lookup is not configured.", statusCode: 503);
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(Request.Headers["X-AP-Write-Key"].ToString())))
+            return StatusCode(403);
+        if (string.IsNullOrWhiteSpace(actor) || actor.Length > 10 || actor.Any(char.IsControl))
+            return BadRequest(new ProblemDetails { Title = "A valid signed-in employee ID is required." });
+        return null;
     }
 
     private Task<string?> FindOperatorBranch(string actor, CancellationToken token) =>

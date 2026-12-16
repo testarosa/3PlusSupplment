@@ -197,6 +197,7 @@ async Task ProxyWithPlusOperator(HttpContext context, IHttpClientFactory clients
 }
 
 CrdrExtraction.Map(app);
+OceanShipmentSummary.Map(app, apBackend, apWriteKey);
 BillingAssistant.Map(app);
 BillingTemplateBatchChat.Map(app);
 RateWorkbookAi.Map(app);
