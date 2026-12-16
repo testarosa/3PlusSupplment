@@ -6,7 +6,7 @@ export async function getOceanInboundSchema(signal){const {data}=await axios.get
 export async function searchOceanInbound(filters,signal){const {data}=await axios.get(base+'/shipments',{params:filters,signal,timeout:25000});if(!Array.isArray(data?.items))throw Error('The shipment service returned an invalid list.');return data}
 export async function getOceanInbound(id,signal){const {data}=await axios.get(base+'/shipments/'+encodeURIComponent(id),{signal,timeout:25000});if(!data?.master||!Array.isArray(data.houses))throw Error('The shipment service returned an incomplete shipment.');return data}
 export async function getOceanShipmentSummary(id, signal) {
- const {data} = await axios.post(PORTAL_API_PATH + '/ocean-inbound-ai/shipments/' + encodeURIComponent(id) + '/summary', null, {signal, timeout:65000})
+ const {data} = await axios.post(PORTAL_API_PATH + '/ocean-inbound-ai/shipments/' + encodeURIComponent(id) + '/summary', {}, {signal, timeout:65000})
  if (!data?.facts) throw Error('Saved shipment details could not be loaded.')
  return data
 }
