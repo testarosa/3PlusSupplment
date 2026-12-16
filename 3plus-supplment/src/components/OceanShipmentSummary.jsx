@@ -5,13 +5,14 @@ import './OceanShipmentSummary.css'
 
 const date = value => value?.slice(0, 10) || 'Not recorded'
 
-function SavedShipmentFacts({ facts }) {
+function SavedShipmentFacts({ facts, isHouse }) {
   const rows = [
     ['Reference', facts.reference],
     ['Master B/L', facts.masterBill],
+    ...(isHouse ? [['House B/L', facts.houseBill]] : []),
     ['Branch', facts.branch],
     ['Status', facts.closed ? 'Closed' : 'Open'],
-    ['Agent', facts.agent],
+    isHouse ? ['Customer', facts.customer] : ['Agent', facts.agent],
     ['Vessel / voyage', [facts.vessel, facts.voyage].filter(Boolean).join(' / ')],
     ['Port of loading', facts.loadingPort],
     ['ETD', date(facts.etd)],
@@ -19,12 +20,22 @@ function SavedShipmentFacts({ facts }) {
     ['ETA', date(facts.eta)],
     ['Final destination', facts.finalDestination],
     ['Final ETA', date(facts.finalEta)],
-    ['Move type', facts.moveType],
     ['Commodity', facts.commodity],
-    ['House B/Ls', facts.houseCount],
-    ['Containers', facts.containerCount],
-    ['Houses without a customer', facts.housesWithoutCustomer],
-    ['Ocean freight hold', facts.freightHold ? 'Flagged' : 'Not flagged'],
+    ...(isHouse ? [
+      ['Packages', [facts.packages, facts.packageUnit].filter(value => value !== null && value !== undefined && value !== '').join(' ')],
+      ['Gross weight (kg)', facts.grossKgs],
+      ['Volume (CBM)', facts.volumeCbm],
+      ['Linked containers', facts.containerCount],
+      ['Customs broker', facts.brokerRecorded ? 'Recorded' : 'Not recorded'],
+      ['Release date', date(facts.releaseDate)],
+      ['Last free day', date(facts.lastFreeDay)],
+    ] : [
+      ['Move type', facts.moveType],
+      ['House B/Ls', facts.houseCount],
+      ['Containers', facts.containerCount],
+      ['Houses without a customer', facts.housesWithoutCustomer],
+      ['Ocean freight hold', facts.freightHold ? 'Flagged' : 'Not flagged'],
+    ]),
   ]
   return <dl className="oi-review-facts">
     {rows.map(([label, value]) => <div key={label}>
@@ -47,7 +58,7 @@ export default function OceanShipmentSummary({ shipment, onClose, isCurrentShipm
   useEffect(() => {
     if (!shipment) return
     const controller = new AbortController()
-    getOceanShipmentSummary(shipment.id, controller.signal)
+    getOceanShipmentSummary(shipment.id, shipment.houseId, controller.signal)
       .then(data => {
         if (!controller.signal.aborted) setResult({ shipment, attempt, data })
       })
@@ -59,18 +70,19 @@ export default function OceanShipmentSummary({ shipment, onClose, isCurrentShipm
 
   const current = result?.shipment === shipment && result?.attempt === attempt ? result : null
   const { facts, summary, message } = current?.data ?? {}
+  const isHouse = Boolean(shipment?.houseId)
   return <dialog className="oi-location-dialog oi-review-dialog" ref={dialog} aria-labelledby={titleId} onClose={onClose}>
     {shipment && <>
       <header>
-        <div><h2 id={titleId}>Shipment summary</h2><p>{shipment.reference}</p></div>
+        <div><h2 id={titleId}>{isHouse ? 'House B/L summary' : 'Shipment summary'}</h2><p>{isHouse ? shipment.houseBill : shipment.reference}</p></div>
         <button type="button" className="oi-button" onClick={() => dialog.current.close()}>Close</button>
       </header>
-      {!current && <p role="status">Reading the saved shipment and preparing its AI summary…</p>}
+      {!current && <p role="status">Reading the saved {isHouse ? 'House B/L' : 'shipment'} and preparing its AI summary…</p>}
       {current?.error && <p className="oi-alert" role="alert">{current.error}</p>}
       {facts && <div className="oi-review-grid">
         <section>
-          <h3>Saved shipment details</h3>
-          <SavedShipmentFacts facts={facts} />
+          <h3>{isHouse ? 'Saved House B/L details' : 'Saved shipment details'}</h3>
+          <SavedShipmentFacts facts={facts} isHouse={isHouse} />
         </section>
         <section>
           <h3>AI summary</h3>
@@ -86,7 +98,7 @@ export default function OceanShipmentSummary({ shipment, onClose, isCurrentShipm
       <footer>
         {current && !summary && <button type="button" className="oi-button" onClick={() => retry(value => value + 1)}>Try again</button>}
         {isCurrentShipment
-          ? <button type="button" className="oi-button oi-primary" onClick={() => dialog.current.close()}>Back to shipment</button>
+          ? <button type="button" className="oi-button oi-primary" onClick={() => dialog.current.close()}>{isHouse ? 'Back to House B/L' : 'Back to shipment'}</button>
           : <Link className="oi-button oi-primary" to={`/ocean-inbound/${shipment.id}`} onClick={() => dialog.current.close()}>Open shipment</Link>}
       </footer>
     </>}

@@ -163,6 +163,50 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
             : Ok(facts);
     }
 
+    [HttpGet("shipments/{id:int}/houses/{houseId:int}/summary-facts")]
+    public async Task<IActionResult> GetHouseSummaryFacts(int id, int houseId, CancellationToken token)
+    {
+        if (ValidateShipmentReader(out var actor) is { } rejected) return rejected;
+        var branch = await FindOperatorBranch(actor, token);
+        if (string.IsNullOrWhiteSpace(branch))
+            return Problem(title: "Your PLUS user needs a branch to review house bills.", statusCode: 403);
+
+        var facts = await (from house in db.TOihmains.AsNoTracking()
+            join master in db.TOimmains.AsNoTracking() on house.FOimblid equals master.FId
+            where house.FId == houseId && master.FId == id && master.FBranch == branch
+            select new
+            {
+                reference = master.FRefNo,
+                masterBill = master.FMblno,
+                houseBill = house.FHblno,
+                branch = master.FBranch,
+                vessel = master.FVessel,
+                voyage = master.FVoyage,
+                loadingPort = master.FLoadingPort,
+                dischargePort = master.FDisCharge,
+                etd = master.FEtd,
+                eta = master.FEta,
+                finalDestination = house.FFinalDest,
+                finalEta = house.FFeta,
+                commodity = house.FCommodity,
+                packages = house.FPkgs,
+                packageUnit = house.FPunit,
+                grossKgs = house.FKgs,
+                volumeCbm = house.FCbm,
+                customer = db.TCompanies.Where(company => company.FId == house.FCustomer).Select(company => company.FSname).FirstOrDefault(),
+                brokerRecorded = house.FBroker > 0 || (house.FBname != null && house.FBname.Trim() != ""),
+                closed = house.FFileClosed == "Y" || house.FFileClosed == "1" || house.FFileClosed == "T",
+                releaseDate = house.FRlsdate,
+                lastFreeDay = house.FLastFreeday,
+                containerCount = db.TOihcontainers.Where(allocation => allocation.FOihblid == house.FId &&
+                    db.TOimcontainers.Any(container => container.FId == allocation.FOimcntId && container.FOimblid == master.FId))
+                    .Select(allocation => allocation.FOimcntId).Distinct().Count()
+            }).SingleOrDefaultAsync(token);
+        return facts is null
+            ? NotFound(new ProblemDetails { Title = "House B/L not found on this shipment in your branch." })
+            : Ok(facts);
+    }
+
     private IActionResult? ValidateShipmentReader(out string actor)
     {
         actor = Request.Headers["X-AP-Operator"].ToString();
