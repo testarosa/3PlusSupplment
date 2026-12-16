@@ -1,5 +1,6 @@
 import BillingAssistantChat from './components/BillingAssistantChat'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import { useDispatch, useSelector } from 'react-redux'
 import { NavLink, useLocation } from 'react-router-dom'
 import Login from './components/Login'
@@ -7,6 +8,7 @@ import Dashboard from './Dashboard'
 import { PortalIcon, portalSections } from './components/PortalNav'
 import { logout, selectAuth } from './store/slices/authSlice'
 import { endPortalSession } from './api/auth'
+import { PORTAL_API_PATH } from './api/config'
 import './App.css'
 import './Billing.css'
 
@@ -21,9 +23,53 @@ function Brand() {
 function App() {
   const [loggedIn, setLoggedIn] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [signOutState, setSignOutState] = useState('')
+  const activeSession = useRef(null)
   const { pathname } = useLocation()
   const { user } = useSelector(selectAuth)
   const dispatch = useDispatch()
+
+  useEffect(() => {
+    if (!PORTAL_API_PATH) return
+    const requestSessions = new WeakMap()
+    const requestId = axios.interceptors.request.use((config) => {
+      requestSessions.set(config, activeSession.current)
+      return config
+    }, undefined, { synchronous: true })
+    const responseId = axios.interceptors.response.use(undefined, (error) => {
+      const config = error.config
+      if (activeSession.current && requestSessions.get(config) === activeSession.current &&
+          error.response?.status === 401) {
+        const url = new URL(axios.getUri(config), window.location.origin)
+        if (url.origin === window.location.origin && url.pathname.startsWith(PORTAL_API_PATH + '/')) {
+          activeSession.current = null
+          dispatch(logout())
+          setMenuOpen(false)
+          setLoggedIn(false)
+          setSignOutState('expired')
+        }
+      }
+      return Promise.reject(error)
+    })
+    return () => {
+      axios.interceptors.request.eject(requestId)
+      axios.interceptors.response.eject(responseId)
+    }
+  }, [dispatch])
+
+  const signOut = async () => {
+    activeSession.current = null
+    dispatch(logout())
+    setMenuOpen(false)
+    setLoggedIn(false)
+    setSignOutState('pending')
+    try {
+      await endPortalSession()
+      setSignOutState('')
+    } catch {
+      setSignOutState('failed')
+    }
+  }
 
   if (!loggedIn) {
     return (
@@ -33,7 +79,18 @@ function App() {
           <div className="sign-in-form">
             <h1>Sign in</h1>
             <p>Manage your shipments, operations, and billing in one place.</p>
-            <Login onSuccess={() => setLoggedIn(true)} />
+            {signOutState === 'pending' ? <p role="status">Signing out…</p> :
+              signOutState === 'failed' ? <>
+                <p role="alert">Couldn’t complete sign-out. Try again.</p>
+                <button type="button" className="btn btn-primary" onClick={signOut}>Retry sign-out</button>
+              </> : <>
+                {signOutState === 'expired' && <p role="status">Your session ended. Sign in again to continue.</p>}
+                <Login onSuccess={() => {
+                  activeSession.current = {}
+                  setSignOutState('')
+                  setLoggedIn(true)
+                }} />
+              </>}
           </div>
           <p className="sign-in-help">Need access? Contact your operations team.</p>
         </div>
@@ -49,13 +106,6 @@ function App() {
   const activeSection = portalSections.flatMap((group) => group.links)
     .find(({ to }) => pathname === to || pathname.startsWith(`${to}/`))
   const action = pathname.endsWith('/create') ? 'Create' : /\/edit(?:\/|$)/.test(pathname) ? 'Edit' : ''
-
-  const signOut = () => {
-    void endPortalSession().catch(() => {})
-    dispatch(logout())
-    setMenuOpen(false)
-    setLoggedIn(false)
-  }
 
   return (
     <div className="portal">

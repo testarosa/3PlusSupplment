@@ -6,6 +6,88 @@ const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind
 const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
 const review=(number,pkgs)=>({include:true,fields:{fHblno:number,fPkgs:pkgs,fKgs:0},partyNames:{shipperName:'ECOPLASTIC'},companies:{},containers:[{include:true,containerNumber:'TEMU7664809',fPkgs:pkgs,fKgs:0}]})
 
+test('HBL contact blocks save with line breaks while company matching uses only the first line',()=>{
+ const partySchema={...schema,house:[...schema.house.map(field=>field.name==='fShipper'?{...field,companionMaxLength:250}:field),
+  {name:'fConsignee',kind:'company',companion:'fCname',companionMaxLength:250},
+  {name:'fNotify',kind:'company',companion:'fNname',companionMaxLength:250},
+  {name:'fBroker',kind:'company',companion:'fBname',companionMaxLength:100},
+ ]}
+ const parties={
+  shipperName:[{value:'SHIPPER\r\n10 Bay St\r\nUnit 4\r\nBusan\r\nTEL: 051-555-0100\r\nFAX: 051-555-0199'}],
+  consigneeName:[{value:'BUYER\n20 Main St\nTorrance\n310-555-0100'}],
+  notifyName:[{value:'NOTIFY\n25 Main St\n310-555-0140'}],
+  brokerName:[{value:'BROKER\n50 Main St\nFAX: 310-555-0180'}],
+ }
+ const draft={include:true,fields:{fHblno:'H1'},...initialHouseParties(parties),companies:{
+  shipper:{id:11,name:'PLUS SHIPPER',sourceName:'SHIPPER'},
+  consignee:{id:12,name:'PLUS BUYER',sourceName:'BUYER'},
+ }}
+ assert.equal(draft.partyNames.customerName,'BUYER')
+ const reviewed=changeHouseParty(draft,'consigneeName','BUYER\n21 Main St\nTorrance\n310-555-0100')
+ const result=applyReviewedHouses(doc(),partySchema,[reviewed]).houses[0].fields
+ assert.deepEqual([result.fShipper,result.fConsignee,result.fCustomer],[11,12,12])
+ assert.deepEqual([result.fSname,result.fCname,result.fNname,result.fBname],[
+  'SHIPPER\n10 Bay St\nUnit 4\nBusan\nTEL: 051-555-0100\nFAX: 051-555-0199',reviewed.partyNames.consigneeName,
+  parties.notifyName[0].value,parties.brokerName[0].value,
+ ])
+ const longBroker=changeHouseParty(reviewed,'brokerName','BROKER\n'+'X'.repeat(100))
+ assert.throws(()=>applyReviewedHouses(doc(),partySchema,[longBroker]),/broker contact block exceeds 100 characters/i)
+})
+
+test('house B/L values win over attached ISF values and ISF fills omissions',()=>{
+ const house={fields:{fHblno:'H1',fPkgs:0},parties:{notifyName:'HBL NOTIFY'},containers:[{containerNumber:'ABCD1234567',fPkgs:0}]}
+ const isf={fields:{fHblno:'H1',fPkgs:20,fIsfno:'ISF123'},parties:{notifyName:'ISF NOTIFY',brokerName:'ISF BROKER'},containers:[
+  {containerNumber:'ABCD1234567',fPkgs:20,fKgs:80},{containerNumber:'EFGH1234567',fPkgs:5},
+ ]}
+ const filings=[{name:'unlabeled.pdf',data:{documentKind:'isf',shipments:[{fields:{fMblno:'MASTER'},houses:[isf]}]}}]
+ const [master]=groupMblExtractions(filings)
+ const direct=unassignedHouseSources([{name:'house.pdf',data:{documentKind:'house',unassignedHouses:[house]}}])
+ for(const sources of [[...master.houseSources,...direct],[...direct,...master.houseSources]]){
+  const [group]=groupHouseSources(sources)
+  assert.deepEqual(group.values.fPkgs,[{value:0,source:'house.pdf'}])
+  assert.equal(group.values.fIsfno[0].value,'ISF123')
+  assert.deepEqual(group.parties.notifyName,[{value:'HBL NOTIFY',source:'house.pdf'}])
+  assert.equal(group.parties.brokerName[0].value,'ISF BROKER')
+  assert.deepEqual(group.containers.map(row=>row.number),['ABCD1234567'])
+  assert.equal(group.containers[0].values.fPkgs[0].value,0)
+  assert.equal(group.containers[0].values.fKgs[0].value,80)
+ }
+ assert.equal(groupHouseSources(master.houseSources)[0].containers.length,2)
+})
+
+test('prefills all four house party names and keeps them separate from PLUS company names',()=>{
+ const partySchema={...schema,house:[...schema.house,
+  {name:'fConsignee',kind:'company',companion:'fCname',companionMaxLength:50},
+  {name:'fNotify',kind:'company',companion:'fNname',companionMaxLength:50},
+  {name:'fBroker',kind:'company',companion:'fBname',companionMaxLength:50},
+ ]}
+ const house={fields:{fHblno:'HOUSE1'},parties:{
+  shipperName:'Printed Shipper Ltd.',consigneeName:'Printed Consignee LLC',
+  notifyName:'Printed Notify Inc.',brokerName:'Printed Customs Broker LLC',
+ }}
+ const [group]=groupHouseSources([{name:'house.pdf',house}])
+ const draft={include:true,fields:house.fields,...initialHouseParties(group.parties),companies:{
+  consignee:{id:12,name:'PLUS CONSIGNEE',sourceName:house.parties.consigneeName},
+ }}
+ const saved=applyReviewedHouses(doc(),partySchema,[draft]).houses[0].fields
+ assert.deepEqual([saved.fSname,saved.fCname,saved.fNname,saved.fBname],Object.values(house.parties))
+ assert.deepEqual([saved.fCustomer,saved.fConsignee,saved.fBroker],[12,12,0])
+ const picked=changeHouseParty(draft,'brokerName','PLUS BROKER')
+ picked.companies.broker={id:23,name:'PLUS BROKER',sourceName:'PLUS BROKER'}
+ const pickedFields=applyReviewedHouses(doc(),partySchema,[picked]).houses[0].fields
+ assert.deepEqual([pickedFields.fBroker,pickedFields.fBname],[0,'PLUS BROKER'])
+ const edited=changeHouseParty(picked,'brokerName','Manual Broker')
+ const editedFields=applyReviewedHouses(doc(),partySchema,[edited]).houses[0].fields
+ assert.deepEqual([editedFields.fBroker,editedFields.fBname],[0,'Manual Broker'])
+ const notify=changeHouseParty(draft,'notifyName','PLUS NOTIFY')
+ notify.companies.notify={id:24,name:'PLUS NOTIFY',sourceName:'PLUS NOTIFY'}
+ const notifyFields=applyReviewedHouses(doc(),partySchema,[notify]).houses[0].fields
+ assert.deepEqual([notifyFields.fNotify,notifyFields.fNname],[0,'PLUS NOTIFY'])
+ const longBroker='X'.repeat(51)
+ draft.partyNames.brokerName=longBroker
+ assert.throws(()=>applyReviewedHouses(doc(),partySchema,[draft]),/broker name exceeds 50 characters/i)
+})
+
 test('I.T. values group and apply to their own house; invalid dates and long places are rejected',()=>{
  const itSchema={...schema,house:[...schema.house,{name:'fItno',kind:'text',maxLength:30,label:'I.T. No.'},{name:'fItdate',kind:'date',label:'I.T. Date'},{name:'fItplace',kind:'text',maxLength:30,label:'I.T. Place'}]}
  const first=review('H1',18),second=review('H2',18)

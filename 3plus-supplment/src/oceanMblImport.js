@@ -1,5 +1,5 @@
-import {newInboundRow} from './oceanInboundData.js'
-import {groupHouseSources} from './oceanHblImport.js'
+import {newInboundRow,withInboundMasterFields} from './oceanInboundData.js'
+import {createPreferredBillValues,groupHouseSources,isIsfDocument} from './oceanHblImport.js'
 import {AI_DEFAULT_CONTAINER_SIZE,aiContainerSize} from './oceanAiDefaults.js'
 export const mblImportFields=['fMblno','fAgentRefNo','fmCommodity','fVessel','fVoyage','fLoadingPort','fDisCharge','fFinalDest','fEtd','fEta','fFeta','fLclfcl','fMoveType']
 export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'')
@@ -7,24 +7,30 @@ export const normalizeMblMoveType=value=>typeof value==='string'&&/^CY\s*\/\s*DO
 export const sameMappingSource=(a,b)=>String(a??'').trim()===String(b??'').trim()
 export const mblLocationFields={fLoadingPort:{type:'loading',id:'fLcode'},fDisCharge:{type:'discharge',id:'fDcode'},fFinalDest:{type:'destination',id:'fFcode'}}
 export const needsMblLocationMapping=(name,value,location)=>Boolean(mblLocationFields[name]&&String(value??'').trim()&&!(Number(location?.id)>0&&sameMappingSource(location.sourceName,value)))
+function isMasterSource({name,data,kind}){
+ if(kind==='house')return false
+ return data.documentKind!=='house'&&!isIsfDocument(name,data.documentKind)
+}
 export function groupMblExtractions(results){
- const groups=new Map()
- for(const {name,data} of results)for(const shipment of data.shipments||[]){
+ const groups=new Map(),addOption=createPreferredBillValues()
+ for(const result of results)for(const shipment of result.data.shipments||[]){
+  const {name}=result,master=isMasterSource(result)
   const key=mblKey(shipment.fields?.fMblno);if(!key)continue
   if(!groups.has(key))groups.set(key,{key,number:shipment.fields.fMblno,values:{},containers:new Map(),sources:[],warnings:[],houseSources:[]})
   const group=groups.get(key);if(!group.sources.includes(name))group.sources.push(name)
-  group.houseSources.push(...(shipment.houses||[]).map(house=>({name,house})))
+  if(master){if(!group.hasMasterSource)group.number=shipment.fields.fMblno;group.hasMasterSource=true}
+  group.houseSources.push(...(shipment.houses||[]).map(house=>({name,documentKind:result.data.documentKind,house})))
   for(const field of [...mblImportFields,'shipperName','carrierName']){
    const raw=mblImportFields.includes(field)?shipment.fields[field]:shipment[field],value=field==='fMoveType'?normalizeMblMoveType(raw):raw
    if(typeof value!=='string'||!value.trim())continue
-   const values=group.values[field]??=[];if(!values.some(option=>option.value===value.trim()))values.push({value:value.trim(),source:name})
+   addOption(group.values,field,value.trim(),name,master)
   }
   for(const row of shipment.containers||[]){const key=mblKey(row.fContainerNo);if(!key)continue
    if(!group.containers.has(key))group.containers.set(key,{key,values:{}})
    const container=group.containers.get(key)
    for(const field of ['fContainerNo','fConType','fSealNo','fPkgs','fKgs','fLbs'])if(row[field]!=null&&String(row[field]).trim()!==''){
     const value=field==='fConType'?aiContainerSize(row[field]):row[field]
-    const values=container.values[field]??=[];if(!values.some(option=>option.value===value))values.push({value,source:name})
+    addOption(container.values,field,value,name,master)
    }
   }
   group.warnings.push(...(shipment.warnings||[]).map(w=>`${name}: ${w}`))
@@ -68,7 +74,7 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
   row.fields.fContainerNo=mblKey(values.fContainerNo);next.push(row);seen.add(row.fields.fContainerNo)
  }
  if(next.length>300)throw Error('A master B/L supports at most 300 containers.')
- return {...document,master:{...document.master,fields:{...document.master.fields,...changes}},companies,bondNumbers,containers:next}
+ return {...withInboundMasterFields(document,changes),companies,bondNumbers,containers:next}
 }
 
 // House documents contribute house records and their printed master association only.

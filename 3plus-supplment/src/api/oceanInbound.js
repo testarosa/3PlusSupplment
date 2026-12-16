@@ -5,7 +5,7 @@ export const canSaveOceanInbound=Boolean(PORTAL_API_PATH)
 export async function getOceanInboundSchema(signal){const {data}=await axios.get(base+'/schema',{signal,timeout:15000});return data}
 export async function searchOceanInbound(filters,signal){const {data}=await axios.get(base+'/shipments',{params:filters,signal,timeout:25000});if(!Array.isArray(data?.items))throw Error('The shipment service returned an invalid list.');return data}
 export async function getOceanInbound(id,signal){const {data}=await axios.get(base+'/shipments/'+encodeURIComponent(id),{signal,timeout:25000});if(!data?.master||!Array.isArray(data.houses))throw Error('The shipment service returned an incomplete shipment.');return data}
-export async function findOceanInboundCompanies(search,signal){const {data}=await axios.get(base+'/companies',{params:{search},signal,timeout:15000});return data}
+export async function findOceanInboundCompanies(search,signal,includeContact=false){const {data}=await axios.get(base+'/companies',{params:{search,includeContact:includeContact||undefined},signal,timeout:15000});return data}
 export async function findOceanInboundCharges(search,signal){const {data}=await axios.get(base+'/billing-codes',{params:{search},signal,timeout:15000});return data}
 export async function saveOceanInbound(document){
  if(!canSaveOceanInbound)throw Error('Save shipment changes from the authenticated HTTPS portal.')

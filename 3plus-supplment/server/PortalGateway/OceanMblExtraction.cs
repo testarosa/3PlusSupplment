@@ -65,7 +65,13 @@ static class OceanMblExtraction
                 else return false;
             }
             if(string.IsNullOrWhiteSpace(house.GetProperty("fields").GetProperty("fHblno").GetString()))return false;
-            foreach(var party in house.GetProperty("parties").EnumerateObject())if(!new[]{"customerName","shipperName","consigneeName","notifyName","brokerName"}.Contains(party.Name)||party.Value.ValueKind is not(JsonValueKind.String or JsonValueKind.Null)||party.Value.GetString()?.Length>250)return false;
+            foreach(var party in house.GetProperty("parties").EnumerateObject()){
+                if(!new[]{"customerName","shipperName","consigneeName","notifyName","brokerName"}.Contains(party.Name) ||
+                   party.Value.ValueKind is not(JsonValueKind.String or JsonValueKind.Null))return false;
+                // Contact blocks can exceed a PLUS column limit and need operator review.
+                var maxLength=party.Name=="customerName"?250:1200;
+                if(party.Value.GetString()?.Length>maxLength)return false;
+            }
             var containers=house.GetProperty("containers");if(containers.ValueKind!=JsonValueKind.Array||containers.GetArrayLength()>300)return false;
             foreach(var row in containers.EnumerateArray()){
                 foreach(var field in row.EnumerateObject())if(field.Name=="containerNumber"){if(field.Value.ValueKind!=JsonValueKind.String||!Regex.IsMatch(field.Value.GetString()??"",@"^[A-Z]{4}\d{7}$"))return false;}else if(!numbers.Contains(field.Name)||!ValidCargo(field.Value,field.Name=="fPkgs"))return false;

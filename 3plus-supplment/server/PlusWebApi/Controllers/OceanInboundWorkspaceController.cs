@@ -20,13 +20,27 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
     public IActionResult GetSchema() => Ok(new OceanInboundDocuments(db).Schema());
 
     [HttpGet("companies")]
-    public async Task<IActionResult> Companies([FromQuery]string? search,CancellationToken token)
+    public async Task<IActionResult> Companies([FromQuery]string? search,[FromQuery]bool includeContact,CancellationToken token)
     {
         var term=search?.Trim();if(string.IsNullOrEmpty(term))return Ok(Array.Empty<object>());
         if(term.Length>100)return BadRequest(new ProblemDetails{Title="Use a shorter company search."});
-        return Ok(await db.TCompanies.AsNoTracking().Where(company=>company.FSname.StartsWith(term)||company.FFname.StartsWith(term))
-            .OrderBy(company=>company.FSname).ThenBy(company=>company.FId).Select(company=>new {id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo})
-            .Take(15).ToListAsync(token));
+        var matches=db.TCompanies.AsNoTracking().Where(company=>company.FSname.StartsWith(term)||company.FFname.StartsWith(term))
+            .OrderBy(company=>company.FSname).ThenBy(company=>company.FId).Take(15);
+        if(!includeContact)
+            return Ok(await matches.Select(company=>new {id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo}).ToListAsync(token));
+
+        var companies=await (from company in matches
+            from contact in db.TCompanycontacts.AsNoTracking()
+                .Where(contact=>contact.FCompanyId==company.FId)
+                .OrderByDescending(contact=>contact.FPrimary=="1"||contact.FPrimary=="Y")
+                .ThenBy(contact=>contact.FId).Take(1).DefaultIfEmpty()
+            orderby company.FSname,company.FId
+            select new {
+                id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo,
+                address=company.FAddr,city=company.FCity,state=company.FState,postalCode=company.FZipCode,country=company.FCountry,
+                phone=contact==null?null:contact.FPhone,fax=contact==null?null:contact.FFax
+            }).ToListAsync(token);
+        return Ok(companies);
     }
     [HttpGet("carrier-by-scac")]
     public async Task<IActionResult> CarrierByScac([FromQuery]string? scac,CancellationToken token)
@@ -85,10 +99,21 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
     [HttpGet("shipments")]
     public async Task<IActionResult> Search([FromQuery]string? search,[FromQuery]string? status,[FromQuery]string? vessel,[FromQuery]int page=1,[FromQuery]int pageSize=20,CancellationToken token=default)
     {
+        var key = configuration["AccountsPayable:PortalWriteKey"];
+        if (string.IsNullOrWhiteSpace(key)) return Problem(title: "Shipment search is not configured.", statusCode: 503);
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(Request.Headers["X-AP-Write-Key"].ToString())))
+            return StatusCode(403);
+        var actor = Request.Headers["X-AP-Operator"].ToString();
+        if (string.IsNullOrWhiteSpace(actor) || actor.Length > 10 || actor.Any(char.IsControl))
+            return BadRequest(new ProblemDetails { Title = "A valid signed-in employee ID is required." });
+        var branch = await FindOperatorBranch(actor, token);
+        if (string.IsNullOrWhiteSpace(branch))
+            return Problem(title: "Your PLUS user needs a branch to search ocean inbound shipments.", statusCode: 403);
+
         var term=search?.Trim();if(term?.Length>100)return BadRequest(new ProblemDetails{Title="Use a search of 100 characters or fewer."});
         var vesselTerm=vessel?.Trim();if(vesselTerm?.Length>100)return BadRequest(new ProblemDetails{Title="Use a vessel search of 100 characters or fewer."});
         page=Math.Clamp(page,1,100000);pageSize=Math.Clamp(pageSize,1,100);
-        var query=db.TOimmains.AsNoTracking();
+        var query=db.TOimmains.AsNoTracking().Where(master=>master.FBranch==branch);
         if(!string.IsNullOrEmpty(vesselTerm))query=query.Where(master=>master.FVessel.Contains(vesselTerm));
         if(status=="open")query=query.Where(master=>master.FFileClosed!="Y"&&master.FFileClosed!="1"&&master.FFileClosed!="T");
         if(!string.IsNullOrEmpty(term))query=query.Where(master=>master.FRefNo.Contains(term)||master.FMblno.Contains(term)||master.FAgentRefNo.Contains(term)||master.FVessel.Contains(term)||
@@ -104,8 +129,11 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
                 closed=master.FFileClosed=="Y"||master.FFileClosed=="1"||master.FFileClosed=="T",
                 houseCount=db.TOihmains.Count(house=>house.FOimblid==master.FId),containerCount=db.TOimcontainers.Count(container=>container.FOimblid==master.FId),
             }).ToListAsync(token);
-        return Ok(new {items,page,pageSize,totalCount,totalPages=(int)Math.Ceiling((double)totalCount/pageSize)});
+        return Ok(new {items,branch,page,pageSize,totalCount,totalPages=(int)Math.Ceiling((double)totalCount/pageSize)});
     }
+
+    private Task<string?> FindOperatorBranch(string actor, CancellationToken token) =>
+        db.TUsers.AsNoTracking().Where(user => user.FUserId == actor).Select(user => user.FBranch).SingleOrDefaultAsync(token);
 
     [HttpPost("shipments/schedule")]
     public async Task<IActionResult> UpdateSchedule(InboundScheduleRequest request,CancellationToken token)
@@ -169,7 +197,7 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
             service.Apply(graph.Master,request.Master,OceanInboundSchema.Master);
             var now=DateTime.Now;
             if(creating){
-                var branch=await db.TUsers.AsNoTracking().Where(user=>user.FUserId==actor).Select(user=>user.FBranch).SingleOrDefaultAsync(token);
+                var branch=await FindOperatorBranch(actor,token);
                 if(string.IsNullOrWhiteSpace(branch))throw new InboundValidationException("The signed-in PLUS user needs a branch before creating a shipment.");
                 var duplicate=await db.TOimmains.AsNoTracking().Where(master=>master.FBranch==branch&&master.FMblno.Trim().ToUpper()==graph.Master.FMblno.Trim().ToUpper()).Select(master=>new {master.FId,master.FRefNo}).FirstOrDefaultAsync(token);
                 if(duplicate is not null)return Conflict(new ProblemDetails{Title=$"Master B/L already exists as {duplicate.FRefNo} (ID {duplicate.FId}). Open that shipment to add house bills; no new shipment was created."});

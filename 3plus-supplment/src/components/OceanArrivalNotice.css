@@ -1,0 +1,44 @@
+.oi-arrival-dialog {
+  width: min(66rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid #cad8cf;
+  border-radius: 14px;
+  color: #21372e;
+  background: #fff;
+  box-shadow: 0 1.25rem 3.75rem #14291d44;
+}
+
+.oi-arrival-dialog::backdrop { background: #132a2288; }
+
+.oi-arrival-dialog > header, .oi-arrival-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.oi-arrival-dialog > header {
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #cad8cf;
+}
+
+.oi-arrival-heading { min-width: 0; }
+.oi-arrival-dialog h3 { margin: 0; color: #164b3b; font-family: inherit; font-size: 1.2rem; font-weight: 750; line-height: 1.25; }
+.oi-arrival-dialog header p { margin: .25rem 0 0; color: #51685d; font-size: .85rem; overflow-wrap: anywhere; }
+.oi-arrival-actions a { text-decoration: none; }
+.oi-arrival-trigger { font-weight: 700; }
+.oi-arrival-preview { background: #edf0ee; }
+.oi-arrival-overflow { margin: 0; padding: .55rem 1.25rem; font-size: .8rem; color: #624707; background: #fff5df; }
+.oi-arrival-status { margin: 0; padding: 2rem 1.25rem; color: #43594e; }
+.oi-arrival-status[role="alert"] { color: #8a2c1f; }
+.oi-arrival-dialog iframe { display: block; width: 100%; height: min(76dvh, 55rem); border: 0; }
+
+@media (max-width: 600px) {
+  .oi-arrival-dialog > header { align-items: flex-start; padding: .8rem; }
+  .oi-arrival-actions { width: 100%; }
+  .oi-arrival-dialog iframe { height: 69dvh; }
+}

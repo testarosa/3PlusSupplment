@@ -81,6 +81,9 @@ public sealed class OceanInboundDocuments(PlusDbContext db)
             result.BondNumbers=companies.ToDictionary(company=>company.FId,company=>company.FBondNo);
         }
         result.ReportNames=await db.TCodedata.AsNoTracking().OrderBy(company=>company.FId).Take(100).ToDictionaryAsync(company=>company.FId,company=>company.FName,token);
+        if(!string.IsNullOrWhiteSpace(graph.Master.FBranch))
+            result.PrintIssuer=await db.TCodebranches.AsNoTracking().Where(branch=>branch.FBranch==graph.Master.FBranch)
+                .OrderBy(branch=>branch.FId).Select(branch=>new InboundPrintIssuer(branch.FName,branch.FAddress,branch.FPhone,branch.FFax)).FirstOrDefaultAsync(token);
         return result;
     }
     private static void CollectCompanies(InboundRow row, InboundField[] fields, HashSet<int> ids)
@@ -141,6 +144,8 @@ public sealed class OceanInboundDocuments(PlusDbContext db)
     private readonly HashSet<string> changedCodes=new(StringComparer.OrdinalIgnoreCase);
     public void Apply(object entity,InboundRow row,InboundField[] fields)
     {
+        // PLUS creates an empty goods row for each allocated container on a new house.
+        var existingBlankGoodsDescription = row.Id > 0 && entity is TOihpono goods && string.IsNullOrWhiteSpace(goods.FDescription);
         var descriptors=fields.ToDictionary(field=>field.Name,StringComparer.Ordinal);
         foreach(var field in fields.Where(field=>field.Companion is not null))descriptors[field.CompanionName!]=new(field.Companion!,field.Label+" name","text",field.Section);
         foreach(var (name,input) in row.Fields) {
@@ -175,6 +180,7 @@ public sealed class OceanInboundDocuments(PlusDbContext db)
             if(field.Kind=="charge"&&!Equals(previous,value)&&!string.IsNullOrWhiteSpace(value as string))changedCodes.Add((string)value!);
         }
         foreach(var field in fields.Where(field=>field.Required)) {
+            if(existingBlankGoodsDescription && field.Property==nameof(TOihpono.FDescription))continue;
             var value=entity.GetType().GetProperty(field.Property)!.GetValue(entity);
             if(value is null||value is string text&&string.IsNullOrWhiteSpace(text)||field.Kind=="company"&&(int)value<=0)throw new InboundValidationException($"{field.Label} is required.");
         }

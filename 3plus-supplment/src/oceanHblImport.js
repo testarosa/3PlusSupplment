@@ -2,34 +2,90 @@ import {newInboundHouse,newInboundRow} from './oceanInboundData.js'
 import {AI_DEFAULT_CONTAINER_SIZE} from './oceanAiDefaults.js'
 export const hblInBondFields=['fItno','fItdate','fItplace']
 export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure',...hblInBondFields]
-export const housePartyFields={customer:{name:'customerName',id:'fCustomer'},shipper:{name:'shipperName',id:'fShipper',companion:'fSname'},consignee:{name:'consigneeName',id:'fConsignee',companion:'fCname'},notify:{name:'notifyName',id:'fNotify',companion:'fNname'},broker:{name:'brokerName',id:'fBroker',companion:'fBname'}}
+export const housePartyFields={customer:{name:'customerName',id:'fCustomer'},shipper:{name:'shipperName',id:'fShipper',companion:'fSname'},consignee:{name:'consigneeName',id:'fConsignee',companion:'fCname'},notify:{name:'notifyName',id:'fNotify',companion:'fNname',textLookup:true},broker:{name:'brokerName',id:'fBroker',companion:'fBname',textLookup:true}}
 export const houseBillKey=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'')
+export function splitHouseParty(value){
+ const [name,...lines]=String(value??'').split(/\r\n|\r|\n/)
+ return {name,details:lines.join('\n')}
+}
+export const housePartyBlock=(name,details)=>details?`${name}\n${details}`:name
+export function houseBrokerBlock(company, text, details) {
+ const name = company?.name || text || ''
+ if (!company || details.trim()) return housePartyBlock(name, details)
+
+ const street = String(company.address ?? '').trim()
+ const city = String(company.city ?? '').trim()
+ const region = [company.state, company.postalCode].map(value => String(value ?? '').trim()).filter(Boolean).join(' ')
+ const country = String(company.country ?? '').trim()
+ const phone = String(company.phone ?? '').trim()
+ const fax = String(company.fax ?? '').trim()
+ const lines = [street, [city, region].filter(Boolean).join(', '), country, phone && `TEL: ${phone}`, fax && `FAX: ${fax}`]
+ return housePartyBlock(name, lines.filter(Boolean).join('\n'))
+}
+export function isIsfDocument(name,documentKind){
+ if(documentKind==='isf')return true
+ if(documentKind==='master'||documentKind==='house')return false
+ return /\.xlsx?$/i.test(name)||/(?:^|[^a-z0-9])isf(?=$|[^a-z0-9])/i.test(name)
+}
+export function createPreferredBillValues(){
+ const preferred=new WeakSet()
+ return (target,field,value,source,fromBill)=>{
+  if(value==null||String(value).trim()==='')return
+  const options=target[field]??=[]
+  if(options.length){
+   const hasBillValue=preferred.has(options[0])
+   if(hasBillValue&&!fromBill)return
+   if(fromBill&&!hasBillValue)options.length=0
+  }
+  if(options.some(option=>option.value===value))return
+  const option={value,source}
+  options.push(option)
+  if(fromBill)preferred.add(option)
+ }
+}
 export function initialHouseParties(parties){
  const partyNames=Object.fromEntries(Object.entries(parties).map(([name,options])=>[name,options.length===1?options[0].value:'']))
  const customerFromConsignee=!parties.customerName?.length
- if(customerFromConsignee)partyNames.customerName=partyNames.consigneeName||''
+ if(customerFromConsignee)partyNames.customerName=splitHouseParty(partyNames.consigneeName).name
  return {partyNames,customerFromConsignee}
 }
 export function changeHouseParty(review,name,value){
  const partyNames={...review.partyNames,[name]:value},companies={...review.companies}
- const role=Object.keys(housePartyFields).find(role=>housePartyFields[role].name===name);if(role)companies[role]=null
- if(name==='consigneeName'&&review.customerFromConsignee){partyNames.customerName=value;companies.customer=null}
+ const role=Object.keys(housePartyFields).find(role=>housePartyFields[role].name===name)
+ const companyName=splitHouseParty(value).name
+ if(role&&splitHouseParty(review.partyNames[name]).name.trim()!==companyName.trim())companies[role]=null
+ if(name==='consigneeName'&&review.customerFromConsignee&&partyNames.customerName!==companyName){partyNames.customerName=companyName;companies.customer=null}
  return {...review,partyNames,companies,customerFromConsignee:name==='customerName'?false:review.customerFromConsignee}
 }
 export function groupHouseSources(sources){
  const groups=new Map()
- const add=(target,key,value,source)=>{if(value==null||String(value).trim()==='')return;const list=target[key]??=[];if(!list.some(item=>item.value===value))list.push({value,source})}
- for(const {name,house} of sources){const key=houseBillKey(house.fields?.fHblno);if(!key)continue
-  if(!groups.has(key))groups.set(key,{key,number:house.fields.fHblno,values:{},parties:{},containers:new Map(),sources:[],warnings:[]})
+ const add=createPreferredBillValues()
+ const ranked=sources.map(source=>({...source,isf:source.isf??isIsfDocument(source.name,source.documentKind)}))
+ const houseOrder=new Set(ranked.map(({house})=>houseBillKey(house.fields?.fHblno)).filter(Boolean))
+ ranked.sort((a,b)=>Number(a.isf)-Number(b.isf))
+ for(const {name,house,isf} of ranked){const key=houseBillKey(house.fields?.fHblno);if(!key)continue
+  if(!groups.has(key))groups.set(key,{key,number:house.fields.fHblno,values:{},parties:{},containers:new Map(),sources:[],warnings:[],hasBillContainers:false})
   const group=groups.get(key);if(!group.sources.includes(name))group.sources.push(name)
-  for(const field of hblFields)add(group.values,field,house.fields?.[field],name)
-  for(const party of Object.values(housePartyFields))add(group.parties,party.name,house.parties?.[party.name],name)
-  for(const row of house.containers||[]){const number=houseBillKey(row.containerNumber);if(!number)continue;if(!group.containers.has(number))group.containers.set(number,{number,values:{}});for(const field of ['fPkgs','fKgs','fLbs','fCbm'])add(group.containers.get(number).values,field,row[field],name)}
+  for(const field of hblFields)add(group.values,field,house.fields?.[field],name,!isf)
+  for(const party of Object.values(housePartyFields))add(group.parties,party.name,house.parties?.[party.name],name,!isf)
+  for(const row of house.containers||[]){
+   const number=houseBillKey(row.containerNumber)
+   if(!number)continue
+   if(!group.containers.has(number)){
+    if(isf&&group.hasBillContainers)continue
+    group.containers.set(number,{number,values:{}})
+   }
+   if(!isf)group.hasBillContainers=true
+   for(const field of ['fPkgs','fKgs','fLbs','fCbm'])add(group.containers.get(number).values,field,row[field],name,!isf)
+  }
   group.warnings.push(...(house.warnings||[]).map(w=>`${name}: ${w}`))
  }
- return [...groups.values()].map(group=>({...group,containers:[...group.containers.values()]}))
+ return [...houseOrder].map(key=>{
+  const {hasBillContainers,containers,...group}=groups.get(key)
+  return {...group,containers:[...containers.values()]}
+ })
 }
-export function unassignedHouseSources(results){return results.flatMap(result=>(result.data.unassignedHouses||[]).map(house=>({name:result.name,house})))}
+export function unassignedHouseSources(results){return results.flatMap(({name,data})=>(data.unassignedHouses||[]).map(house=>({name,documentKind:data.documentKind,house})))}
 export function applyReviewedHouses(document,schema,reviews){
  const houses=[...document.houses],containers=[...document.containers],companies={...document.companies},bondNumbers={...document.bondNumbers},seen=new Set(houses.map(h=>houseBillKey(h.fields.fHblno)))
  for(const review of reviews){
@@ -46,11 +102,21 @@ export function applyReviewedHouses(document,schema,reviews){
    house.fields[field.name]=field.kind==='number'?Number(value):String(value).trim()
   }
   for(const [role,field] of Object.entries(housePartyFields)){
-   const source=String(review.partyNames?.[field.name]||'').trim(),company=review.companies?.[role]||(role==='customer'&&review.customerFromConsignee&&source===String(review.partyNames?.consigneeName||'').trim()?review.companies?.consignee:null)
-   const companionMax=schema.house.find(f=>f.name===field.id)?.companionMaxLength
-   if(field.companion&&source){house.fields[field.companion]=source;if(!company?.id&&companionMax>0&&source.length>companionMax)throw Error(`${number}: ${role} name exceeds ${companionMax} characters. Edit it or map a PLUS company.`)}
-   if(company?.id){if(String(company.sourceName||'').trim()!==source)throw Error(`${number}: map the current ${role} name again.`);house.fields[field.id]=company.id;if(field.companion){if(companionMax>0&&company.name.length>companionMax)throw Error(`${number}: selected PLUS ${role} name exceeds the house field limit.`);house.fields[field.companion]=company.name}companies[company.id]=company.name;bondNumbers[company.id]=company.bondNumber||''}
-   else if(role==='customer'&&source)throw Error(`${number}: select the PLUS customer before including this house.`)
+   const {name,details}=splitHouseParty(review.partyNames?.[field.name])
+   const source=name.trim(),block=housePartyBlock(source,details.trim())
+   const company=field.textLookup?null:review.companies?.[role]||(role==='customer'&&review.customerFromConsignee&&source===splitHouseParty(review.partyNames?.consigneeName).name.trim()?review.companies?.consignee:null)
+   if(field.companion&&block){
+    const descriptor=schema.house.find(item=>item.name===field.id)
+    const max=descriptor?.companionMaxLength
+    if(max>0&&block.length>max)throw Error(`${number}: ${descriptor.label||role} ${details?'contact block':'name'} exceeds ${max} characters. Edit it before saving.`)
+    house.fields[field.companion]=block
+   }
+   if(company?.id){
+    if(String(company.sourceName||'').trim()!==source)throw Error(`${number}: map the current ${role} name again.`)
+    house.fields[field.id]=company.id
+    companies[company.id]=company.name
+    bondNumbers[company.id]=company.bondNumber||''
+   } else if(role==='customer'&&source)throw Error(`${number}: select the PLUS customer before including this house.`)
   }
   const linked=new Set()
   for(const allocation of review.containers||[]){if(!allocation.include)continue;const number=houseBillKey(allocation.containerNumber);if(!/^[A-Z]{4}\d{7}$/.test(number))throw Error(`${house.fields.fHblno}: check container ${number}.`)

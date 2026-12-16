@@ -20,8 +20,28 @@ const schema={master:['fMblno','fVessel','fLoadingPort','fEtd'].map(name=>({name
 const document=()=>({master:{id:12,key:'m12',fields:{fMblno:'EGLV123',fAgent:5,fCarrier:6,fVessel:'OLD',fLoadingPort:'OLD PORT',fLcode:99}},containers:[],houses:[{id:3}],charges:[{id:4}],companies:{5:'Existing'},bondNumbers:{}})
 test('sources group by master, retain conflicts and never combine unrelated MBLs',()=>{
  const data=(mbl,vessel,seal)=>({shipments:[{fields:{fMblno:mbl,fVessel:vessel},shipperName:'RAMSES',containers:[{fContainerNo:'ABCD1234567',fSealNo:seal}],warnings:[]}]})
- const groups=groupMblExtractions([{name:'A.pdf',data:data('EGLV 123','A','X')},{name:'ISF.xlsx',data:data('EGLV123','B','Y')},{name:'Other.pdf',data:data('ONEY456','C','Z')}])
+ const groups=groupMblExtractions([{name:'A.pdf',data:data('EGLV 123','A','X')},{name:'Second-master.pdf',data:data('EGLV123','B','Y')},{name:'Other.pdf',data:data('ONEY456','C','Z')}])
  assert.equal(groups.length,2);assert.equal(groups[0].values.fVessel.length,2);assert.equal(groups[0].containers.length,1);assert.equal(groups[0].containers[0].values.fSealNo.length,2)
+})
+test('master values take priority over ISF values in either extraction order',()=>{
+ const master={name:'carrier.pdf',data:{documentKind:'master',shipments:[{
+  fields:{fMblno:'EGLV123',fVessel:'MASTER VESSEL'},shipperName:'MASTER SHIPPER',
+  containers:[{fContainerNo:'ABCD1234567',fSealNo:'MASTER SEAL',fPkgs:0}],
+ }]}}
+ const isf={name:'scan.pdf',data:{documentKind:'isf',shipments:[{
+  fields:{fMblno:'EGLV123',fVessel:'ISF VESSEL',fEta:'2026-12-19'},shipperName:'ISF SHIPPER',
+  containers:[{fContainerNo:'ABCD1234567',fSealNo:'ISF SEAL',fPkgs:10,fKgs:120}],
+ }]}}
+ for(const sources of [[isf,master],[master,isf],[master,{name:'detail_ISF.xls',data:{shipments:isf.data.shipments}}]]){
+  const [group]=groupMblExtractions(sources)
+  assert.equal(group.hasMasterSource,true)
+  assert.deepEqual(group.values.fVessel,[{value:'MASTER VESSEL',source:'carrier.pdf'}])
+  assert.deepEqual(group.values.shipperName,[{value:'MASTER SHIPPER',source:'carrier.pdf'}])
+  assert.equal(group.values.fEta[0].value,'2026-12-19')
+  assert.deepEqual(group.containers[0].values.fSealNo,[{value:'MASTER SEAL',source:'carrier.pdf'}])
+  assert.deepEqual(group.containers[0].values.fPkgs,[{value:0,source:'carrier.pdf'}])
+  assert.equal(group.containers[0].values.fKgs[0].value,120)
+ }
 })
 test('review applies only selected fields and confirmed PLUS companies; preserves financials/houses',()=>{
  const old=document(),next=applyMblImport(old,schema,{fields:{fVessel:'NEW',fAgent:999,fLoadingPort:'PUSAN'},locations:{fLoadingPort:{sourceName:'PUSAN',id:123,name:'BUSAN',code:'KRPUS'}},agent:{id:7,name:'RAMSES'},containers:[]})

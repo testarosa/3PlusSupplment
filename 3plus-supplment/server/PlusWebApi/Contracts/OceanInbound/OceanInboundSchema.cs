@@ -111,4 +111,6 @@ public sealed class InboundDocument
     public Dictionary<int,string> Companies { get; set; } = [];
     public Dictionary<int,string> ReportNames { get; set; } = [];
     public Dictionary<int,string> BondNumbers { get; set; } = [];
+    public InboundPrintIssuer? PrintIssuer { get; set; }
 }
+public sealed record InboundPrintIssuer(string Name, string Address, string Phone, string Fax);

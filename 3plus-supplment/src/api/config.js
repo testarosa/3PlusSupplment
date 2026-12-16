@@ -2,7 +2,7 @@ const DEFAULT_API_BASE_URL = 'http://api.e3pl.com/'
 //const DEFAULT_API_BASE_URL = "http://192.168.20.151:5048/";
 
 export const PORTAL_API_PATH =
-  globalThis.location?.origin === "https://e3pl.com" ? "/portal-api" : "";
+  ["https://e3pl.com", "https://app.e3pl.com"].includes(globalThis.location?.origin) ? "/portal-api" : "";
 
 export const PLUS_SERVICE_PATH = import.meta.env?.DEV ? "/ap-backend" : PORTAL_API_PATH;
 

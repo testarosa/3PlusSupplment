@@ -167,23 +167,25 @@ foreach (var path in new[] { "/api/accounts-payable/invoices", "/api/accounts-pa
         .RequireAuthorization();
 
 foreach (var path in new[] { "/api/ocean-inbound/company-mappings", "/api/ocean-inbound/location-mappings", "/api/ocean-inbound/schema", "/api/ocean-inbound/companies", "/api/ocean-inbound/ports", "/api/ocean-inbound/vessels", "/api/ocean-inbound/carrier-by-scac", "/api/ocean-inbound/billing-codes",
-    "/api/ocean-inbound/shipments", "/api/ocean-inbound/shipments/{id:int}" })
+    "/api/ocean-inbound/shipments/{id:int}" })
     app.MapGet(path, (HttpContext context, IHttpClientFactory clients) => ProxyBilling(context, clients, apBackend)).RequireAuthorization();
-app.MapPost("/api/ocean-inbound/shipments", WriteAccountsPayable).RequireAuthorization();
-app.MapPut("/api/ocean-inbound/shipments/{id:int}", WriteAccountsPayable).RequireAuthorization();
-app.MapPost("/api/ocean-inbound/shipments/schedule", WriteAccountsPayable).RequireAuthorization();
-app.MapPost("/api/ocean-inbound/location-mappings", WriteAccountsPayable).RequireAuthorization();
-app.MapPost("/api/ocean-inbound/company-mappings", WriteAccountsPayable).RequireAuthorization();
+app.MapGet("/api/ocean-inbound/shipments", ProxyWithPlusOperator).RequireAuthorization();
+app.MapPost("/api/ocean-inbound/shipments", ProxyWithPlusOperator).RequireAuthorization();
+app.MapPut("/api/ocean-inbound/shipments/{id:int}", ProxyWithPlusOperator).RequireAuthorization();
+app.MapPost("/api/ocean-inbound/shipments/schedule", ProxyWithPlusOperator).RequireAuthorization();
+app.MapPost("/api/ocean-inbound/location-mappings", ProxyWithPlusOperator).RequireAuthorization();
+app.MapPost("/api/ocean-inbound/company-mappings", ProxyWithPlusOperator).RequireAuthorization();
 
-app.MapPut("/api/accounts-payable/invoices/{id:int}/edit", WriteAccountsPayable).RequireAuthorization();
-app.MapPost("/api/accounts-payable/invoices/from-shipment", WriteAccountsPayable).RequireAuthorization();
+app.MapPut("/api/accounts-payable/invoices/{id:int}/edit", ProxyWithPlusOperator).RequireAuthorization();
+app.MapPost("/api/accounts-payable/invoices/from-shipment", ProxyWithPlusOperator).RequireAuthorization();
 
-async Task WriteAccountsPayable(HttpContext context, IHttpClientFactory clients)
+async Task ProxyWithPlusOperator(HttpContext context, IHttpClientFactory clients)
 {
     var employee = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
     if (string.IsNullOrWhiteSpace(apWriteKey))
     {
-        await Results.Json(new { title = "AP invoice saving is not configured." }, statusCode: 503).ExecuteAsync(context);
+        var title = HttpMethods.IsGet(context.Request.Method) ? "Shipment search is not configured." : "AP invoice saving is not configured.";
+        await Results.Json(new { title }, statusCode: 503).ExecuteAsync(context);
         return;
     }
     if (string.IsNullOrWhiteSpace(employee) || employee.Length > 10 || employee.Any(value => value < 33 || value > 126))

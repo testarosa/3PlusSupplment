@@ -3,6 +3,19 @@ export const inboundNumber=value=>Number.isFinite(Number(value))?Number(value):0
 export function inboundFields(schema){return Object.fromEntries(schema.flatMap(field=>[[field.name,['number','money','company','reportName'].includes(field.kind)?0:field.kind==='date'?null:''],...(field.companion?[[field.companion,'']]:[])]))}
 export function newInboundRow(schema,key=crypto.randomUUID()){return {id:0,key,fields:inboundFields(schema)}}
 export function newInboundDocument(schema,today){const master=newInboundRow(schema.master);master.fields.fPostDate=today;return {revision:null,master,containers:[],charges:[],houses:[],companies:{},reportNames:{},bondNumbers:{}}}
+export function withInboundMasterFields(document, changes = {}) {
+ const previous = document.master.fields
+ const fields = {...previous, ...changes}
+ const etaChanged = Object.hasOwn(changes, 'fEta')
+ const finalEtaFollowedEta = previous.fEta && previous.fFeta &&
+  String(previous.fEta).slice(0, 10) === String(previous.fFeta).slice(0, 10)
+
+ if ((etaChanged && finalEtaFollowedEta && !Object.hasOwn(changes, 'fFeta')) || (fields.fEta && !fields.fFeta)) {
+  fields.fFeta = fields.fEta
+ }
+
+ return {...document, master: {...document.master, fields}}
+}
 export function newInboundHouse(schema,master,key){const house={...newInboundRow(schema.house,key),containers:[],charges:[],goods:[]};for(const name of ['fFinalDest','fFcode','fFeta','fMoveType','fCfslocation'])if(master.fields[name]!=null)house.fields[name]=master.fields[name];house.fields.fDefaultRate=1;return house}
 export function inboundTotals(rows,fields){return Object.fromEntries(fields.filter(field=>['number','money'].includes(field.kind)).map(field=>[field.name,rows.reduce((sum,row)=>sum+inboundNumber(row.fields[field.name]),0)]))}
 export function validateInboundDocument(document){
