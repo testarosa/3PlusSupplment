@@ -27,6 +27,10 @@ export function isIsfDocument(name,documentKind){
  if(documentKind==='master'||documentKind==='house')return false
  return /\.xlsx?$/i.test(name)||/(?:^|[^a-z0-9])isf(?=$|[^a-z0-9])/i.test(name)
 }
+export function isBillDocument(name,documentKind){
+ if(documentKind)return documentKind==='master'||documentKind==='house'
+ return !isIsfDocument(name,documentKind)
+}
 export function createPreferredBillValues(){
  const preferred=new WeakSet()
  return (target,field,value,source,fromBill)=>{
@@ -60,23 +64,23 @@ export function changeHouseParty(review,name,value){
 export function groupHouseSources(sources){
  const groups=new Map()
  const add=createPreferredBillValues()
- const ranked=sources.map(source=>({...source,isf:source.isf??isIsfDocument(source.name,source.documentKind)}))
+ const ranked=sources.map(source=>({...source,supporting:source.isf??!isBillDocument(source.name,source.documentKind)}))
  const houseOrder=new Set(ranked.map(({house})=>houseBillKey(house.fields?.fHblno)).filter(Boolean))
- ranked.sort((a,b)=>Number(a.isf)-Number(b.isf))
- for(const {name,house,isf} of ranked){const key=houseBillKey(house.fields?.fHblno);if(!key)continue
+ ranked.sort((a,b)=>Number(a.supporting)-Number(b.supporting))
+ for(const {name,house,supporting} of ranked){const key=houseBillKey(house.fields?.fHblno);if(!key)continue
   if(!groups.has(key))groups.set(key,{key,number:house.fields.fHblno,values:{},parties:{},containers:new Map(),sources:[],warnings:[],hasBillContainers:false})
   const group=groups.get(key);if(!group.sources.includes(name))group.sources.push(name)
-  for(const field of hblFields)add(group.values,field,house.fields?.[field],name,!isf)
-  for(const party of Object.values(housePartyFields))add(group.parties,party.name,house.parties?.[party.name],name,!isf)
+  for(const field of hblFields)add(group.values,field,house.fields?.[field],name,!supporting)
+  for(const party of Object.values(housePartyFields))add(group.parties,party.name,house.parties?.[party.name],name,!supporting)
   for(const row of house.containers||[]){
    const number=houseBillKey(row.containerNumber)
    if(!number)continue
    if(!group.containers.has(number)){
-    if(isf&&group.hasBillContainers)continue
+    if(supporting&&group.hasBillContainers)continue
     group.containers.set(number,{number,values:{}})
    }
-   if(!isf)group.hasBillContainers=true
-   for(const field of ['fPkgs','fKgs','fLbs','fCbm'])add(group.containers.get(number).values,field,row[field],name,!isf)
+   if(!supporting)group.hasBillContainers=true
+   for(const field of ['fPkgs','fKgs','fLbs','fCbm'])add(group.containers.get(number).values,field,row[field],name,!supporting)
   }
   group.warnings.push(...(house.warnings||[]).map(w=>`${name}: ${w}`))
  }

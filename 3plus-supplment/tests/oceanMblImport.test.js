@@ -43,6 +43,29 @@ test('master values take priority over ISF values in either extraction order',()
   assert.equal(group.containers[0].values.fKgs[0].value,120)
  }
 })
+
+test('master bills override other supporting PDFs and define their container list in either order',()=>{
+ const bill={name:'master.pdf',data:{documentKind:'master',shipments:[{
+  fields:{fMblno:'MBL1',fVessel:'BILL VESSEL'},carrierName:'BILL CARRIER',
+  containers:[{fContainerNo:'ABCD1234567',fPkgs:0}],
+ }]}}
+ const supporting={name:'shipment-summary.pdf',data:{documentKind:'unknown',shipments:[{
+  fields:{fMblno:'MBL1',fVessel:'SUPPORT VESSEL',fEta:'2026-12-20'},carrierName:'SUPPORT CARRIER',
+  containers:[{fContainerNo:'EFGH1234567',fPkgs:20},{fContainerNo:'ABCD1234567',fPkgs:10,fKgs:120}],
+ }]}}
+ for(const results of [[supporting,bill],[bill,supporting]]){
+  const [group]=groupMblExtractions(results)
+  assert.deepEqual(group.values.fVessel,[{value:'BILL VESSEL',source:'master.pdf'}])
+  assert.equal(group.values.carrierName[0].value,'BILL CARRIER')
+  assert.equal(group.values.fEta[0].value,'2026-12-20')
+  assert.deepEqual(group.containers.map(row=>row.key),['ABCD1234567'])
+  assert.equal(group.containers[0].values.fPkgs[0].value,0)
+  assert.equal(group.containers[0].values.fKgs[0].value,120)
+ }
+ assert.equal(groupMblExtractions([supporting])[0].containers.length,2)
+ const noContainers={...bill,data:{...bill.data,shipments:[{...bill.data.shipments[0],containers:[]}]}}
+ assert.equal(groupMblExtractions([noContainers,supporting])[0].containers.length,2)
+})
 test('review applies only selected fields and confirmed PLUS companies; preserves financials/houses',()=>{
  const old=document(),next=applyMblImport(old,schema,{fields:{fVessel:'NEW',fAgent:999,fLoadingPort:'PUSAN'},locations:{fLoadingPort:{sourceName:'PUSAN',id:123,name:'BUSAN',code:'KRPUS'}},agent:{id:7,name:'RAMSES'},containers:[]})
  assert.equal(next.master.fields.fAgent,7);assert.equal(next.master.fields.fCarrier,6);assert.equal(next.master.fields.fLcode,123);assert.equal(next.master.fields.fLoadingPort,'BUSAN');assert.equal(next.master.fields.fVessel,'NEW');assert.equal(old.master.fields.fVessel,'OLD');assert.equal(next.houses,old.houses);assert.equal(next.charges,old.charges)

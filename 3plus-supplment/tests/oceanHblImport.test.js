@@ -55,6 +55,22 @@ test('house B/L values win over attached ISF values and ISF fills omissions',()=
  assert.equal(groupHouseSources(master.houseSources)[0].containers.length,2)
 })
 
+test('house bills override other supporting PDFs without losing supplemental missing values',()=>{
+ const bill={name:'house.pdf',documentKind:'house',house:{fields:{fHblno:'H1',fPkgs:0},parties:{consigneeName:'BILL CONSIGNEE'},containers:[{containerNumber:'ABCD1234567',fPkgs:0}]}}
+ const supporting={name:'summary.pdf',documentKind:'unknown',house:{fields:{fHblno:'H1',fPkgs:10,fItno:'IT123'},parties:{consigneeName:'SUPPORT CONSIGNEE',brokerName:'SUPPORT BROKER'},containers:[{containerNumber:'EFGH1234567',fPkgs:5},{containerNumber:'ABCD1234567',fPkgs:10,fKgs:120}]}}
+ for(const sources of [[supporting,bill],[bill,supporting]]){
+  const [group]=groupHouseSources(sources)
+  assert.deepEqual(group.values.fPkgs,[{value:0,source:'house.pdf'}])
+  assert.equal(group.values.fItno[0].value,'IT123')
+  assert.equal(group.parties.consigneeName[0].value,'BILL CONSIGNEE')
+  assert.equal(group.parties.brokerName[0].value,'SUPPORT BROKER')
+  assert.deepEqual(group.containers.map(row=>row.number),['ABCD1234567'])
+  assert.equal(group.containers[0].values.fPkgs[0].value,0)
+  assert.equal(group.containers[0].values.fKgs[0].value,120)
+ }
+ assert.equal(groupHouseSources([supporting])[0].containers.length,2)
+})
+
 test('prefills all four house party names and keeps them separate from PLUS company names',()=>{
  const partySchema={...schema,house:[...schema.house,
   {name:'fConsignee',kind:'company',companion:'fCname',companionMaxLength:50},

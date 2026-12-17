@@ -1,5 +1,5 @@
 import {newInboundRow,withInboundMasterFields} from './oceanInboundData.js'
-import {createPreferredBillValues,groupHouseSources,isIsfDocument} from './oceanHblImport.js'
+import {createPreferredBillValues,groupHouseSources,isBillDocument} from './oceanHblImport.js'
 import {AI_DEFAULT_CONTAINER_SIZE,aiContainerSize} from './oceanAiDefaults.js'
 export const mblImportFields=['fMblno','fAgentRefNo','fmCommodity','fVessel','fVoyage','fLoadingPort','fDisCharge','fFinalDest','fEtd','fEta','fFeta','fLclfcl','fMoveType']
 export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'')
@@ -9,11 +9,12 @@ export const mblLocationFields={fLoadingPort:{type:'loading',id:'fLcode'},fDisCh
 export const needsMblLocationMapping=(name,value,location)=>Boolean(mblLocationFields[name]&&String(value??'').trim()&&!(Number(location?.id)>0&&sameMappingSource(location.sourceName,value)))
 function isMasterSource({name,data,kind}){
  if(kind==='house')return false
- return data.documentKind!=='house'&&!isIsfDocument(name,data.documentKind)
+ return data.documentKind!=='house'&&isBillDocument(name,data.documentKind)
 }
 export function groupMblExtractions(results){
  const groups=new Map(),addOption=createPreferredBillValues()
- for(const result of results)for(const shipment of result.data.shipments||[]){
+ const ranked=[...results].sort((a,b)=>Number(isMasterSource(b))-Number(isMasterSource(a)))
+ for(const result of ranked)for(const shipment of result.data.shipments||[]){
   const {name}=result,master=isMasterSource(result)
   const key=mblKey(shipment.fields?.fMblno);if(!key)continue
   if(!groups.has(key))groups.set(key,{key,number:shipment.fields.fMblno,values:{},containers:new Map(),sources:[],warnings:[],houseSources:[]})
@@ -26,7 +27,9 @@ export function groupMblExtractions(results){
    addOption(group.values,field,value.trim(),name,master)
   }
   for(const row of shipment.containers||[]){const key=mblKey(row.fContainerNo);if(!key)continue
+   if(!master&&group.hasMasterContainers&&!group.containers.has(key))continue
    if(!group.containers.has(key))group.containers.set(key,{key,values:{}})
+   if(master)group.hasMasterContainers=true
    const container=group.containers.get(key)
    for(const field of ['fContainerNo','fConType','fSealNo','fPkgs','fKgs','fLbs'])if(row[field]!=null&&String(row[field]).trim()!==''){
     const value=field==='fConType'?aiContainerSize(row[field]):row[field]
