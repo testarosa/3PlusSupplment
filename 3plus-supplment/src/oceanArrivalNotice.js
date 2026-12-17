@@ -1,11 +1,44 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { getCrdrPrintIssuer } from './crdrPrintReport.js'
+import { inboundFlag } from './oceanInboundData.js'
 
 const text = value => String(value ?? '').trim()
 const join = (...values) => values.map(text).filter(Boolean).join(' ')
 const date = value => text(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] || ''
 const quantity = (value, digits = 0) => value == null || value === '' ? '' : Number(value).toLocaleString('en-US', { maximumFractionDigits: digits })
-const flag = value => ['Y', '1', 'T'].includes(text(value).toUpperCase())
+
+const partyFields = [
+  ['Shipper', 'fSname', 'fShipper'], ['Consignee', 'fCname', 'fConsignee'],
+  ['Notify party', 'fNname', 'fNotify'], ['Customs broker', 'fBname', 'fBroker'],
+]
+const faxPattern = /\bfax\b[ \t.:#-]*([+\d() .-]*)$/im
+const usableFax = value => /^[+\d() .-]+$/.test(value) && value.replace(/\D/g, '').length >= 7
+
+export async function arrivalNoticeWithContacts(document, houseId, searchCompanies, signal) {
+  const report = arrivalNoticeReport(document, houseId)
+  const fields = document.houses.find(row => row.id === houseId).fields
+  const lookups = new Map()
+  await Promise.all(report.parties.map(async (party, index) => {
+    const id = fields[partyFields[index][2]]
+    const name = text(document.companies?.[id])
+    const block = party[1]
+    const match = faxPattern.exec(block)
+    if (!block || usableFax(match?.[1] || '') || (!match && /\bfax\b/i.test(block))) return
+    let fax = ''
+    if (id > 0 && name) {
+      if (!lookups.has(id)) {
+        lookups.set(id, searchCompanies(name.slice(0, 100), signal, true)
+          .then(rows => text(rows.find(row => row.id === id)?.fax))
+          .catch(() => ''))
+      }
+      fax = await lookups.get(id)
+    }
+    const replacement = usableFax(fax) ? 'FAX: ' + fax : ''
+    if (match) party[1] = block.replace(faxPattern, replacement).trimEnd()
+    else if (replacement) party[1] = block + (/\b(?:tel|phone)\b[^\r\n]*$/i.test(block) ? '   ' : '\n') + replacement
+  }))
+  return report
+}
 
 export function arrivalNoticeReport(document, houseId, issuedOn = new Date()) {
   const master = document.master.fields
@@ -33,10 +66,7 @@ export function arrivalNoticeReport(document, houseId, issuedOn = new Date()) {
       ['Place of delivery', fields.fDoorDlvLocation, 'Delivery ETA', date(fields.fDoorDlvEta)],
       ['Final destination', fields.fFinalDest || master.fFinalDest, 'Final ETA', date(fields.fFeta || master.fFeta || master.fEta)],
     ].filter(([, place, , scheduled]) => place || scheduled),
-    parties: [
-      ['Shipper', text(fields.fSname) || company(fields.fShipper)], ['Consignee', text(fields.fCname) || company(fields.fConsignee)],
-      ['Notify party', text(fields.fNname) || company(fields.fNotify)], ['Customs broker', text(fields.fBname) || company(fields.fBroker)],
-    ],
+    parties: partyFields.map(([label, block, id]) => [label, text(fields[block]) || company(fields[id])]),
     availability: [
       ['Freight location', company(fields.fCfslocation) || company(master.fCylocation) || company(master.fCfslocation)],
       ['Container return', company(master.fEmptyRtn)], ['Available date', date(fields.fAvialDate)],
@@ -44,14 +74,16 @@ export function arrivalNoticeReport(document, houseId, issuedOn = new Date()) {
       ['I.T. date', date(fields.fItdate || master.fItdate)], ['I.T. place', fields.fItplace || master.fItplace],
     ],
     cargo: [['Packages', packageTotal], ['Gross weight', gross], ['Measurement', volume]],
-    marks: text(fields.fMark), description: text(fields.fDescription) || text(fields.fCommodity),
+    description: text(fields.fDescription) || text(fields.fCommodity),
     remarks: text(fields.fPmemo),
-    release: flag(fields.fOblcol) ? 'Original B/L received' : flag(fields.fExpRls) || flag(master.fExpRls) ? 'Express release' : ['N', '0', 'F'].includes(text(fields.fOblcol).toUpperCase()) ? 'Original B/L required' : '',
+    release: inboundFlag(fields.fOblcol) ? 'Original B/L received'
+      : inboundFlag(fields.fExpRls) ? 'Express release' : 'Original B/L required',
     containers: house.containers.flatMap(row => {
       const container = containers.get(row.containerKey)
       if (!container) return []
       const { fPkgs, fKgs, fLbs } = row.fields
-      return [[container.fContainerNo, container.fSealNo, container.fConType, quantity(fPkgs),
+      const packages = Number(fPkgs) > 0 ? join(quantity(fPkgs), fields.fPunit) : ''
+      return [[container.fContainerNo, container.fSealNo, container.fConType, packages,
         fKgs > 0 ? join(quantity(fKgs, 3), 'KGS') : fLbs > 0 ? join(quantity(fLbs, 3), 'LBS') : '',
         container.fPickupNo, date(container.fLastFreeDay)]]
     }),
@@ -59,6 +91,18 @@ export function arrivalNoticeReport(document, houseId, issuedOn = new Date()) {
 }
 
 export const arrivalNoticeFilename = number => `Arrival-Notice-${text(number).replace(/[^\p{L}\p{N}._-]/gu, '-').slice(0, 100) || 'HBL'}.pdf`
+
+function containerEntry([number, seal, type, packages]) {
+  const equipment = [number, type].map(text).filter(Boolean).join(' / ')
+  const details = [seal, packages].map(text).filter(Boolean).join(' / ')
+  return [equipment, details].filter(Boolean).join(' /\n')
+}
+
+export function arrivalNoticeContainerBlock(containers, continued = false) {
+  const entries = containers.map(containerEntry).filter(Boolean)
+  if (continued) entries.push('See rider for more containers')
+  return entries.length ? ['* Container #', ...entries].join('\n') : ''
+}
 
 export function arrivalNoticePackageBlock(packages, containers) {
   const normalizeType = value => text(value).toUpperCase().replace(/['`’′\s-]/g, '').replace(/(\d{2})H(?:C|Q)?$/, '$1HQ')
@@ -244,8 +288,24 @@ export async function createArrivalNoticePdf(report, { onOverflow } = {}) {
     const rowTop = gridTop + index * partyHeight
     const top = layoutY(rowTop), valueTop = top + 21
     drawAt(label, partyX, top + 10, fieldLabelSize, bold, black)
-    areaAt(label, report.parties[index]?.[1], partyX + valueIndent, valueTop,
-      split - partyX - valueIndent - inset, layoutY(rowTop + partyHeight) - valueTop - 5, 1)
+    const block = text(report.parties[index]?.[1])
+    const lines = block.split(/\r\n|[\r\n]/).filter(line => line.trim())
+    const last = lines.at(-1) || ''
+    const maxWidth = split - partyX - valueIndent - inset
+    const available = layoutY(rowTop + partyHeight) - valueTop - 5
+    const lineHeight = bodySize + 1
+    const capacity = 1 + Math.floor(available / lineHeight)
+    if (faxPattern.test(last) && wrap(block, maxWidth, bodySize).length > capacity) {
+      // Fit modestly long address lines before reserving the last line for the fax.
+      if (lines.length <= capacity && lines.every(line => measure(line, normal, 6) <= maxWidth)) {
+        lines.forEach((line, i) => fitAt(line, partyX + valueIndent, valueTop + i * lineHeight, maxWidth))
+      } else {
+        areaAt(label, lines.slice(0, -1).join('\n'), partyX + valueIndent, valueTop, maxWidth, available - lineHeight, 1)
+        fitAt(last, partyX + valueIndent, valueTop + available, maxWidth)
+      }
+    } else {
+      areaAt(label, block, partyX + valueIndent, valueTop, maxWidth, available, 1)
+    }
   })
 
   const right = [
@@ -296,7 +356,7 @@ export async function createArrivalNoticePdf(report, { onOverflow } = {}) {
   center('PARTICULARS FURNISHED BY SHIPPER', particularsTitle, fieldLabelSize, bold)
   box(tableLeft, cargoHeaderTop, tableRight - tableLeft, cargoTop - cargoHeaderTop, green, lightGray)
   for (const [label, x, y, w] of [
-    ['CONTAINER # / SEAL #', 28.5, 410, 132], ['MARKS & NOS.', 37.5, 419, 123],
+    ['CONTAINER # / SIZE', 28.5, 410, 132], ['SEAL # / PACKAGES', 28.5, 419, 132],
     ['# OF CONT.', 168, 410, 57], ['# OF PKGS.', 168, 419, 57],
     ['DESCRIPTION OF PACKAGES AND GOODS', 231, 415.6, 194],
     ['GROSS WEIGHT', 439, 415.6, 81], ['MEASUREMENT', 527, 415.6, 64],
@@ -306,15 +366,29 @@ export async function createArrivalNoticePdf(report, { onOverflow } = {}) {
   for (const x of [tableLeft, tableRight]) line(x, cargoTop, x, cargoBottom)
   const cargoTextTop = cargoPageTop + 13, cargoPageBottom = layoutY(cargoBottom)
   const cargoTextHeight = cargoPageBottom - cargoTextTop - 6
-  const marksHeight = cargoTextHeight - (report.containers.length ? 11 : 0)
   const releaseTop = cargoPageTop + 120
   const weightHeight = releaseTop - cargoTextTop - 12
-  areaAt('MARKS & NOS.', report.marks, 26.5, cargoTextTop, 133, marksHeight, 2)
+  const containerLines = 1 + Math.floor(cargoTextHeight / (bodySize + 2))
+  const containerBlock = arrivalNoticeContainerBlock(report.containers)
+  let riderStart = report.containers.length
+  if (wrap(containerBlock, 133, bodySize).length > containerLines) {
+    // Keep each seal with its container and reserve a line for the continuation.
+    riderStart = 0
+    let remaining = containerLines - 2
+    for (const row of report.containers) {
+      const lines = wrap(containerEntry(row), 133, bodySize).length
+      if (lines > remaining) break
+      remaining -= lines
+      riderStart++
+    }
+  }
+  const firstColumn = riderStart === report.containers.length ? containerBlock
+    : arrivalNoticeContainerBlock(report.containers.slice(0, riderStart), true)
+  areaAt('CONTAINER # / SEAL #', firstColumn, 26.5, cargoTextTop, 133, cargoTextHeight, 2)
   areaAt('# OF PKGS.', arrivalNoticePackageBlock(lookup(report.cargo, 'Packages'), report.containers), 171.5, cargoTextTop, 50, cargoTextHeight, 2)
   areaAt('DESCRIPTION OF PACKAGES AND GOODS', report.description, 232.5, cargoTextTop, 191, cargoTextHeight, 2.5)
   areaAt('GROSS WEIGHT', lookup(report.cargo, 'Gross weight'), 435.5, cargoTextTop, 83, weightHeight, 1.3)
   areaAt('MEASUREMENT', lookup(report.cargo, 'Measurement'), 528.5, cargoTextTop, 56, weightHeight, 1.3)
-  if (report.containers.length) drawAt('* Container #', 24.5, cargoPageBottom - 5, bodySize, normal, black)
   fitAt(report.release === 'Original B/L required' ? '"ORIGINAL B/L REQUIRED"' : report.release?.toUpperCase(), 450.9, releaseTop, 136, bodySize, normal, red)
 
   box(tableLeft, 573.5, tableRight - tableLeft, 4.5, undefined, lightGray)
@@ -326,10 +400,11 @@ export async function createArrivalNoticePdf(report, { onOverflow } = {}) {
 
   noticePage = false
   const riderColumns = [
-    ['Container #', 43.2, 27.5, 82], ['Type', 125.6, 123.2, 31], ['Seal #', 190.4, 162.5, 81], ['Pkgs', 265, 258, 37],
+    ['Container #', 43.2, 27.5, 82], ['Size', 125.6, 123.2, 31], ['Seal #', 190.4, 162.5, 81], ['Packages', 280, 258, 89],
     ['Weight', 380.5, 358, 71], ['Pickup #', 454.6, 438.5, 71], ['Last Free Day', 522.3, 519, 64],
   ]
-  for (let start = 0; start < report.containers.length; start += 48) {
+  const riderRows = report.containers.slice(riderStart)
+  for (let start = 0; start < riderRows.length; start += 48) {
     page = pdf.addPage([width, height])
     draw('Arrival Notice Rider', 24, 42.6)
     draw('Ref #', 330, 41.2, fieldLabelSize, bold)
@@ -337,9 +412,9 @@ export async function createArrivalNoticePdf(report, { onOverflow } = {}) {
     draw('BL #', 447, 41.2, fieldLabelSize, bold)
     fit(report.number, 474.5, 41.2, 105)
     box(tableLeft, 51.5, tableRight - tableLeft, 18, green, lightGray)
-    for (const x of [113.25, 156.75, 250.5, 297, 352.5, 433.5, 513]) line(x, 51.5, x, 69.5)
+    for (const x of [113.25, 156.75, 250.5, 352.5, 433.5, 513]) line(x, 51.5, x, 69.5)
     riderColumns.forEach(([label, x, , w]) => fit(label, x, 63, w, fieldLabelSize, bold))
-    report.containers.slice(start, start + 48).forEach((row, index) => {
+    riderRows.slice(start, start + 48).forEach((row, index) => {
       const [container, seal, type, packages, weight, pickup, lastFreeDay] = row
       const cells = [container, type, seal, packages, weight, pickup, printDate(lastFreeDay)]
       riderColumns.forEach(([, , x, w], col) => fit(cells[col], x, 82 + index * 14, w))

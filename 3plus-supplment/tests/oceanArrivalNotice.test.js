@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
-import { arrivalNoticeFilename, arrivalNoticePackageBlock, arrivalNoticeReport, createArrivalNoticePdf } from '../src/oceanArrivalNotice.js'
+import { arrivalNoticeContainerBlock, arrivalNoticeFilename, arrivalNoticePackageBlock, arrivalNoticeReport, arrivalNoticeWithContacts, createArrivalNoticePdf } from '../src/oceanArrivalNotice.js'
 
 const shipment = {
   printIssuer: { name: '3PLUS LOGISTICS CO.', address: '100 EXAMPLE WAY\nTORRANCE, CA', phone: '310-555-0100' },
@@ -23,13 +23,81 @@ test('arrival notice uses the selected house and only its linked containers and 
   const report = arrivalNoticeReport(shipment, 31, '2026-12-15')
   assert.equal(report.reference, 'OI-100')
   assert.deepEqual(report.route.at(-1), ['Final destination', 'LOS ANGELES, CA', 'Final ETA', '2026-12-16'])
-  assert.deepEqual(report.containers, [['ABCD1234567', 'SEAL1', undefined, '23', '', undefined, '']])
+  assert.deepEqual(report.containers, [['ABCD1234567', 'SEAL1', undefined, '23 PKG', '', undefined, '']])
   assert.deepEqual(report.parties.at(-1), ['Customs broker', 'PRINTED BROKER\n50 MAIN ST'])
   assert.equal(Object.hasOwn(report, 'purchaseOrders'), false)
   assert.equal(report.remarks, 'Public remark')
   assert.equal(report.release, 'Original B/L required')
   assert.equal(arrivalNoticeFilename(report.number), 'Arrival-Notice-HOUSE-31.pdf')
   assert.throws(() => arrivalNoticeReport(shipment, 90), /Save the house B\/L/)
+})
+
+test('notice completes incomplete faxes only from the linked company and preserves HBL data', async () => {
+  const doc = structuredClone(shipment)
+  doc.companies[7] = 'Example'
+  const fields = doc.houses[0].fields
+  Object.assign(fields, {
+    fConsignee: 7, fCname: 'Example\nTEL :310-555-0123 #401   FAX :1',
+    fNotify: 7, fNname: 'Example\n100 MAIN ST',
+    fShipper: 7, fSname: 'Example\nFAX: 310-555-0199',
+  })
+  const calls = []
+  const report = await arrivalNoticeWithContacts(doc, 31, async (name, signal, contact) => {
+    calls.push([name, contact])
+    return [{ id: 8, fax: '310-555-0111' }, { id: 7, fax: '310-555-0124' }]
+  })
+  assert.equal(calls.filter(([name, contact]) => name === 'Example' && contact).length, 1)
+  assert.equal(report.parties[0][1], fields.fSname)
+  assert.equal(report.parties[1][1], 'Example\nTEL :310-555-0123 #401   FAX: 310-555-0124')
+  assert.equal(report.parties[2][1], 'Example\n100 MAIN ST\nFAX: 310-555-0124')
+  assert.equal(report.parties[3][1], fields.fBname)
+  assert.match(fields.fCname, /FAX :1$/)
+  const offline = await arrivalNoticeWithContacts(doc, 31, async () => { throw Error('offline') })
+  assert.equal(offline.parties[1][1], 'Example\nTEL :310-555-0123 #401')
+})
+
+test('the first column follows HBL allocations even when marks list other containers', () => {
+  const doc = structuredClone(shipment)
+  doc.houses[0].fields.fMark = 'EFGH1234567 / WRONG SEAL'
+  doc.containers[0].fields.fConType = '40HQ'
+  const report = arrivalNoticeReport(doc, 31)
+  assert.equal(Object.hasOwn(report, 'marks'), false)
+  assert.equal(arrivalNoticeContainerBlock(report.containers), '* Container #\nABCD1234567 / 40HQ /\nSEAL1 / 23 PKG')
+  assert.equal(arrivalNoticeContainerBlock([['A', '', '20GP'], ['B', 'S2']]), '* Container #\nA / 20GP\nB /\nS2')
+  doc.houses[0].containers = []
+  assert.equal(arrivalNoticeContainerBlock(arrivalNoticeReport(doc, 31).containers), '')
+})
+
+test('container counts use each allocation and the house package kind', () => {
+  const doc = structuredClone(shipment)
+  doc.houses[0].fields.fPunit = 'CARTONS'
+  doc.houses[0].containers = [16, 7].map((fPkgs, i) => ({ containerKey: doc.containers[i].key, fields: { fPkgs } }))
+  assert.deepEqual(arrivalNoticeReport(doc, 31).containers.map(row => row[3]), ['16 CARTONS', '7 CARTONS'])
+  doc.houses[0].containers[0].fields.fPkgs = 0
+  delete doc.houses[0].containers[1].fields.fPkgs
+  const rows = arrivalNoticeReport(doc, 31).containers
+  assert.deepEqual(rows.map(row => row[3]), ['', ''])
+  assert.equal(arrivalNoticeContainerBlock(rows), '* Container #\nABCD1234567 /\nSEAL1\nEFGH1234567 /\nSEAL2')
+  doc.houses[0].containers[0].fields.fPkgs = '0'
+  assert.equal(arrivalNoticeReport(doc, 31).containers[0][3], '')
+})
+
+test('only the selected HBL release flags control the original B/L warning', () => {
+  const doc = structuredClone(shipment)
+  doc.master.fields.fExpRls = 'Y'
+  doc.houses[0].fields.fOblcol = 'Y'
+  const fields = doc.houses[1].fields
+  for (const off of ['', null, undefined, 'N', '0', 'F']) {
+    for (const [received, express, expected] of [
+      [off, off, 'Original B/L required'],
+      [off, 'Y', 'Express release'],
+      ['1', off, 'Original B/L received'],
+      ['T', '1', 'Original B/L received'],
+    ]) {
+      Object.assign(fields, { fOblcol: received, fExpRls: express })
+      assert.equal(arrivalNoticeReport(doc, 32).release, expected)
+    }
+  }
 })
 
 test('the package column preserves the printed equipment count and adds only unlisted types', () => {
@@ -41,14 +109,14 @@ test('the package column preserves the printed equipment count and adds only unl
 test('PDF export keeps long text on the notice and paginates only the container rider', async () => {
   const report = arrivalNoticeReport(shipment, 31, '2026-12-15')
   const pdf = await PDFDocument.load(await createArrivalNoticePdf(report))
-  assert.equal(pdf.getPageCount(), 2)
+  assert.equal(pdf.getPageCount(), 1)
   assert.equal(pdf.getTitle(), 'Arrival notice - HOUSE/31')
   assert.equal(pdf.getPage(0).node.Annots()?.size() ?? 0, 0)
 
   let shortenedSections
   const options = { onOverflow: sections => { shortenedSections = sections } }
   const compact = { ...report, description: Array.from({ length: 12 }, (_, i) => `Cargo line ${i + 1}`).join('\n\n') }
-  assert.equal((await PDFDocument.load(await createArrivalNoticePdf(compact, options))).getPageCount(), 2)
+  assert.equal((await PDFDocument.load(await createArrivalNoticePdf(compact, options))).getPageCount(), 1)
   assert.deepEqual(shortenedSections, [])
 
   const longReport = { ...report, description: 'Long cargo description\n'.repeat(110), containers: Array(80).fill(report.containers[0]) }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getOceanInbound } from '../api/oceanInbound'
+import { findOceanInboundCompanies, getOceanInbound } from '../api/oceanInbound'
 import './OceanArrivalNotice.css'
 
 export default function OceanArrivalNotice({ masterId, houseId, houseBill, disabled }) {
@@ -24,7 +24,8 @@ function ArrivalNoticePreview({ masterId, houseId, houseBill, onClose }) {
         const [document, renderer] = await Promise.all([
           getOceanInbound(masterId, controller.signal), import('../oceanArrivalNotice.js'),
         ])
-        const report = renderer.arrivalNoticeReport(document, houseId)
+        const report = await renderer.arrivalNoticeWithContacts(document, houseId, findOceanInboundCompanies, controller.signal)
+        if (controller.signal.aborted) return
         let shortenedSections
         const bytes = await renderer.createArrivalNoticePdf(report, { onOverflow: sections => { shortenedSections = sections } })
         if (controller.signal.aborted) return
@@ -48,10 +49,7 @@ function ArrivalNoticePreview({ masterId, houseId, houseBill, onClose }) {
         <p>House B/L <strong>{houseBill}</strong></p>
       </div>
       <div className="oi-arrival-actions" role="group" aria-label="Arrival notice actions">
-        {file && <>
-          <a className="oi-button" href={file.url} target="_blank" rel="noopener" title="Open the PDF viewer to print">Print PDF</a>
-          <a className="oi-button oi-primary" href={file.url} download={file.filename}>Download PDF</a>
-        </>}
+        {file && <a className="oi-button oi-primary" href={file.url} download={file.filename}>Download PDF</a>}
         <button className="oi-button" type="button" autoFocus onClick={() => dialog.current.close()}>Close</button>
       </div>
     </header>
