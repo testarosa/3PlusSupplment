@@ -6,6 +6,7 @@ export const mblKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,
 export const normalizeMblMoveType=value=>typeof value==='string'&&/^CY\s*\/\s*DOOR$/i.test(value.trim())?'DOOR':value
 export const sameMappingSource=(a,b)=>String(a??'').trim()===String(b??'').trim()
 export const mblLocationFields={fLoadingPort:{type:'loading',id:'fLcode'},fDisCharge:{type:'discharge',id:'fDcode'},fFinalDest:{type:'destination',id:'fFcode'}}
+export const mblTerminalLocationFields={fCylocation:'CY location',fCfslocation:'CFS location'}
 export const needsMblLocationMapping=(name,value,location)=>Boolean(mblLocationFields[name]&&String(value??'').trim()&&!(Number(location?.id)>0&&sameMappingSource(location.sourceName,value)))
 function isMasterSource({name,data,kind}){
  if(kind==='house')return false
@@ -40,7 +41,7 @@ export function groupMblExtractions(results){
  }
  return [...groups.values()].map(group=>({...group,houses:groupHouseSources(group.houseSources),containers:[...group.containers.values()].map(row=>({...row,values:{...row.values,fConType:row.values.fConType||[{value:AI_DEFAULT_CONTAINER_SIZE,source:'Default'}]}}))}))
 }
-export function applyMblImport(document,schema,{fields,agent,carrier,containers,locations={},companySources}){
+export function applyMblImport(document,schema,{fields,agent,carrier,containers,locations={},companySources,terminalLocations={}}){
  if(document.master.fields.fMblno&&mblKey(document.master.fields.fMblno)!==mblKey(fields.fMblno||document.master.fields.fMblno))throw Error('This is a different master B/L. Open New master B/L to import that shipment.')
  const changes={}
  for(const field of schema.master){
@@ -61,6 +62,13 @@ export function applyMblImport(document,schema,{fields,agent,carrier,containers,
   changes[field.name]=value
  }
  const companies={...document.companies},bondNumbers={...document.bondNumbers}
+ for(const [field,label] of Object.entries(mblTerminalLocationFields)){
+  if(!Object.hasOwn(terminalLocations,field))continue
+  const company=terminalLocations[field],id=company?.id??0
+  if(!schema.master.some(item=>item.name===field)||!Number.isSafeInteger(id)||id<0||(!id&&String(company?.name??'').trim())||(id&&!String(company?.name??'').trim()))throw Error(`Select a PLUS company for ${label}.`)
+  changes[field]=id
+  if(id){companies[id]=company.name;bondNumbers[id]=company.bondNumber||''}
+ }
  for(const [field,company,role] of [['fAgent',agent,'agent'],['fCarrier',carrier,'carrier']])if(company?.id>0){if(companySources&&!sameMappingSource(company.sourceName,companySources[role]))throw Error(`Map the current ${role} name before applying.`);changes[field]=company.id;companies[company.id]=company.name;bondNumbers[company.id]=company.bondNumber||''}
  if(changes.fMblno&&mblKey(changes.fMblno)!==mblKey(document.master.fields.fMblno)&&!carrier?.id)changes.fCarrier=0
  const next=[...document.containers],seen=new Set(next.map(row=>mblKey(row.fields.fContainerNo)))

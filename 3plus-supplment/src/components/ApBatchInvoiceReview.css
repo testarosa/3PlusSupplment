@@ -1,0 +1,17 @@
+.ap-batch-compact-review{max-width:1500px;margin-inline:auto}
+.ap-batch-review-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
+.ap-batch-review-heading>div{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.ap-batch-review-heading h1{font:700 1.15rem/1.3 var(--portal-body,Arial,sans-serif);margin:0}
+.ap-batch-review-heading>div>span{font-size:13px;color:var(--portal-muted);overflow-wrap:anywhere}
+.ap-batch-review-count{white-space:nowrap;background:#e4f1e9;color:#206550;border-radius:5px;padding:5px 9px;font-size:12px;font-weight:600}
+.ap-batch-compact-review .ap-batch-review-section{border:1px solid var(--portal-line,#dde2d9);border-radius:8px;padding:14px 18px;margin:0 0 18px;min-width:0}
+.ap-batch-review-section legend{font-weight:700;color:#206550;padding-inline:5px}
+.ap-batch-header-actions,.ap-batch-charge-actions{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-bottom:12px}
+.portal .workspace-content .ap-batch-compact-review .header-grid,.ap-batch-compact-review .header-grid{display:grid;grid-template-columns:repeat(6,minmax(120px,1fr));gap:14px}
+.ap-batch-compact-review .ap-received{display:flex;align-items:center;gap:6px;font-size:12px}
+.ap-batch-review-footer{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;background:var(--portal-surface,#fffefb);border-top:1px solid var(--portal-line,#dde2d9)}
+.ap-batch-review-footer>div:first-child{display:grid;gap:3px;white-space:nowrap}.ap-batch-review-footer small,.ap-batch-review-footer p{font-size:12px;color:var(--portal-muted);margin:0}.ap-batch-review-footer strong{font-size:18px;color:#206550}
+.ap-batch-review-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ap-batch-source-review{margin-bottom:16px}.ap-batch-source-review>summary{font-size:13px;cursor:pointer;color:#206550}
+@media(max-width:1150px){.portal .workspace-content .ap-batch-compact-review .header-grid,.ap-batch-compact-review .header-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.ap-batch-review-footer{flex-wrap:wrap}}
+@media(max-width:650px){.portal .workspace-content .ap-batch-compact-review .header-grid,.ap-batch-compact-review .header-grid{grid-template-columns:1fr}.ap-batch-review-heading{align-items:flex-start}.ap-batch-review-buttons{width:100%}.ap-batch-review-buttons .btn{flex:1}}

@@ -36,7 +36,7 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
                 .ThenBy(contact=>contact.FId).Take(1).DefaultIfEmpty()
             orderby company.FSname,company.FId
             select new {
-                id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo,
+                id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo,firmCode=company.FIatano,
                 address=company.FAddr,city=company.FCity,state=company.FState,postalCode=company.FZipCode,country=company.FCountry,
                 phone=contact==null?null:contact.FPhone,fax=contact==null?null:contact.FFax
             }).ToListAsync(token);

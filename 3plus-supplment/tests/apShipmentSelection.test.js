@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chooseApShipment, matchApBatchBill } from '../src/apShipmentSelection.js'
+import { chooseApSearchShipment, chooseApShipment, matchApBatchBill } from '../src/apShipmentSelection.js'
 
 const master = { id: 'master', details: { masterBl: '001-1234' } }
 const house = { id: 'house', details: { masterBl: '001-1234', houseBl: 'H-77' } }
 const otherHouse = { id: 'other', details: { masterBl: '001-1234', houseBl: 'H-78' } }
 const options = [house, otherHouse, master]
+
+test('Find shipment selects an HBL before an MBL regardless of result order or a master search match', () => {
+  assert.equal(chooseApSearchShipment([master, house, otherHouse]), house)
+  assert.equal(chooseApSearchShipment([house, { ...master, searchMatch: true }]), house)
+  assert.equal(chooseApSearchShipment([master]), master)
+  assert.equal(chooseApSearchShipment([]), null)
+})
+
+test('Find shipment respects a matching HBL and an intentional previous selection', () => {
+  const matchedHouse = { ...otherHouse, searchMatch: true }
+  assert.equal(chooseApSearchShipment([master, house, matchedHouse]), matchedHouse)
+  assert.equal(chooseApSearchShipment(options, otherHouse.id), otherHouse)
+  assert.equal(chooseApSearchShipment(options, master.id), master)
+  assert.equal(chooseApSearchShipment(options, 'old-shipment'), house)
+})
 
 test('uses the extracted house bill even when the master is also present', () => {
   assert.equal(chooseApShipment(options, { hblNumber: ' h 77 ', mblNumber: '0011234' }), house)

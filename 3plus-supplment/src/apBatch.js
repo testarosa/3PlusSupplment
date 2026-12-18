@@ -63,7 +63,7 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       requests.push(now())
       progress('extracting')
       try {
-        return await extract(row.file, signal)
+        return await extract(row.file, signal, row)
       } catch (error) {
         signal.throwIfAborted()
         if(error.response?.status!==429)throw error

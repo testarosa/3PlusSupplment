@@ -70,6 +70,32 @@ test('review applies only selected fields and confirmed PLUS companies; preserve
  const old=document(),next=applyMblImport(old,schema,{fields:{fVessel:'NEW',fAgent:999,fLoadingPort:'PUSAN'},locations:{fLoadingPort:{sourceName:'PUSAN',id:123,name:'BUSAN',code:'KRPUS'}},agent:{id:7,name:'RAMSES'},containers:[]})
  assert.equal(next.master.fields.fAgent,7);assert.equal(next.master.fields.fCarrier,6);assert.equal(next.master.fields.fLcode,123);assert.equal(next.master.fields.fLoadingPort,'BUSAN');assert.equal(next.master.fields.fVessel,'NEW');assert.equal(old.master.fields.fVessel,'OLD');assert.equal(next.houses,old.houses);assert.equal(next.charges,old.charges)
 })
+
+test('CY and CFS autocomplete selections apply directly without company mappings',()=>{
+ const terminalSchema={...schema,master:[...schema.master,{name:'fCylocation',kind:'company'},{name:'fCfslocation',kind:'company'}]}
+ const old=document()
+ old.master.fields.fCylocation=5
+ const result=applyMblImport(old,terminalSchema,{fields:{},terminalLocations:{
+  fCylocation:{id:71,name:'CY TERMINAL / Y257',bondNumber:'B71'},
+  fCfslocation:{id:72,name:'CFS WAREHOUSE'},
+ }})
+ assert.equal(result.master.fields.fCylocation,71)
+ assert.equal(result.master.fields.fCfslocation,72)
+ assert.equal(result.companies[71],'CY TERMINAL / Y257')
+ assert.equal(result.companies[72],'CFS WAREHOUSE')
+ assert.equal(result.bondNumbers[71],'B71')
+ assert.equal(old.master.fields.fCylocation,5)
+ assert.equal(result.houses,old.houses)
+ assert.equal(result.charges,old.charges)
+ const kept=applyMblImport(result,terminalSchema,{fields:{}})
+ assert.equal(kept.master.fields.fCylocation,71)
+ const cleared=applyMblImport(result,terminalSchema,{fields:{},terminalLocations:{fCfslocation:{id:0,name:''}}})
+ assert.equal(cleared.master.fields.fCfslocation,0)
+ assert.equal(cleared.master.fields.fCylocation,71)
+ for(const company of [{id:0,name:'Unselected typed location'},{id:-1,name:'Invalid'},{id:2.5,name:'Invalid'},{id:71,name:''}]){
+  assert.throws(()=>applyMblImport(old,terminalSchema,{fields:{},terminalLocations:{fCylocation:company}}),/Select a PLUS company for CY location/)
+ }
+})
 test('unresolved and stale source mappings cannot be applied; long names use a selected PLUS code',()=>{
  assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'}}),/Map/)
  assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'},locations:{fLoadingPort:{id:123,name:'BUSAN',sourceName:'MOBILE'}}}),/Map/)

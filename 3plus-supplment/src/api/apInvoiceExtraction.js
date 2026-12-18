@@ -5,12 +5,14 @@ import { PORTAL_API_PATH } from './config'
 export const apExtractionEnabled = import.meta.env.DEV ||
   Boolean(PORTAL_API_PATH && import.meta.env.VITE_CRDR_AI_ENABLED === 'true')
 
-export async function extractApInvoiceDocument(file, signal) {
+export async function extractApInvoiceDocument(file, signal, { onUploaded } = {}) {
   const { data } = await axios.post(PORTAL_API_PATH + '/ap-invoice-ai/extract', file, {
     headers: { 'Content-Type': file.type },
     timeout: 100_000,
     signal,
+    ...(onUploaded && { onUploadProgress: event => { if (event.total > 0 && event.loaded >= event.total) onUploaded() } }),
   })
+  onUploaded?.()
   const deliveryOrder = data?.documentType === 'delivery_order' && data.isInvoice === false
   if ((!deliveryOrder && !(data?.isInvoice === true && (data.documentType == null || data.documentType === 'invoice'))) || !Array.isArray(data.lines) || (!deliveryOrder && !data.lines.length) ||
       data.lines.some((line) => typeof line?.description !== 'string' || !line.description.trim() || !Number.isFinite(line.amount))) {

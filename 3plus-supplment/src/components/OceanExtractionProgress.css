@@ -1,0 +1,9 @@
+.oi-extraction-progress{margin:16px 0;padding:14px 16px;border:1px solid #cddfd3;border-radius:8px;background:#f5f9f6}
+.oi-extraction-track{height:10px;overflow:hidden;border-radius:999px;background:#deebe2}
+.oi-extraction-track>span{position:relative;display:block;height:100%;overflow:hidden;border-radius:inherit;background:#206550;transition:width .35s ease}
+.oi-extraction-track>span:after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);animation:oi-extraction-shimmer 1.5s linear infinite}
+.oi-extraction-track.is-indeterminate>span{animation:oi-extraction-sweep 1.8s ease-in-out infinite}
+.oi-extraction-progress p{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:9px 0 0;font-size:13px;color:#315344}
+@keyframes oi-extraction-sweep{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+@keyframes oi-extraction-shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){.oi-extraction-track>span,.oi-extraction-track>span:after{animation:none;transition:none}}

@@ -32,6 +32,17 @@ export function getApShipmentOptions(payload, air) {
   return [...houses.map(describe), describe(null)].filter(Boolean)
 }
 
+export function chooseApSearchShipment(options, previousId) {
+  const previous = options.find((option) => option.id === previousId)
+  if (previous) return previous
+  const isHouse = ({ details }) => Boolean(normalizeShipmentBill(details?.houseBl))
+  const searchedHouses = options.filter((option) => option.searchMatch && isHouse(option))
+  return (searchedHouses.length === 1 ? searchedHouses[0] : null)
+    ?? options.find(isHouse)
+    ?? options.find(({ details }) => normalizeShipmentBill(details?.masterBl))
+    ?? null
+}
+
 export function chooseApShipment(options, extracted, previousId, { preferFirstHouse = false } = {}) {
   const previous = options.find((option) => option.id === previousId)
   const searched = options.filter((option) => option.searchMatch)

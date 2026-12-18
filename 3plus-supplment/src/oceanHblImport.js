@@ -1,7 +1,8 @@
 import {newInboundHouse,newInboundRow} from './oceanInboundData.js'
 import {AI_DEFAULT_CONTAINER_SIZE} from './oceanAiDefaults.js'
 export const hblInBondFields=['fItno','fItdate','fItplace']
-export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure',...hblInBondFields]
+export const hblCustomsFields=['fCustomStatus','fClearDate','fFdahold','fFdarlsDate']
+export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure',...hblInBondFields,...hblCustomsFields]
 export const housePartyFields={customer:{name:'customerName',id:'fCustomer'},shipper:{name:'shipperName',id:'fShipper',companion:'fSname'},consignee:{name:'consigneeName',id:'fConsignee',companion:'fCname'},notify:{name:'notifyName',id:'fNotify',companion:'fNname',textLookup:true},broker:{name:'brokerName',id:'fBroker',companion:'fBname',textLookup:true}}
 export const houseBillKey=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'')
 export function splitHouseParty(value){
@@ -102,6 +103,7 @@ export function applyReviewedHouses(document,schema,reviews){
   for(const field of schema.house){if(!hblFields.includes(field.name)||!Object.hasOwn(review.fields,field.name))continue;const value=review.fields[field.name];if(value==null||value==='')continue
    if(field.maxLength>0&&String(value).length>field.maxLength)throw Error(`${number}: ${field.label} exceeds ${field.maxLength} characters.`)
    if(field.kind==='number'&&(!Number.isFinite(Number(value))||Number(value)<0||field.name==='fPkgs'&&!Number.isInteger(Number(value))))throw Error(`${number}: check ${field.label}.`)
+   if(field.kind==='flag'&&!['1','Y','T','0','N','F'].includes(String(value)))throw Error(`${number}: check ${field.label}.`)
    if(field.kind==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(String(value))||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value||value<'1900-01-01'||value>'2079-06-06'))throw Error(`${number}: check ${field.label}.`)
    house.fields[field.name]=field.kind==='number'?Number(value):String(value).trim()
   }

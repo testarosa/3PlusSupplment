@@ -7,9 +7,10 @@ import { findApShipmentOptions } from './api/apShipments'
 import ApInvoiceImport from './components/ApInvoiceImport'
 import ApBillingCodeAutocomplete from './components/ApBillingCodeAutocomplete'
 import ApVendorAutocomplete from './components/ApVendorAutocomplete'
+import ApBatchInvoiceReview from './components/ApBatchInvoiceReview'
 import { selectAuth } from './store/slices/authSlice'
 import { getApDraftKey, getApInvoiceTotals, readApDrafts, removeApDraft } from './apInvoiceDrafts'
-import { chooseApShipment, getApShipmentSource, matchApBatchBill } from './apShipmentSelection'
+import { chooseApSearchShipment, chooseApShipment, getApShipmentSource, matchApBatchBill } from './apShipmentSelection'
 import { updateApBatchInvoiceBillingCode, updateApExtractedBillingCodes } from './apChargeCodes'
 import { getApDueDate, updateApInvoiceDate, getInvoiceTermDays } from './billingDates'
 import { getApEdiChargeIssue, getApEdiInvoiceIssue } from './apEdiValidation'
@@ -156,14 +157,15 @@ export function ApInvoiceForm({ draftKey, draftId, batch, initialReview }) {
       if (version !== searchVersion.current) return
       const previousId = activeLookup?.reference === query ? activeLookup.shipment?.id : null
       const invoiceBills = batch && (extracted ?? batch.extraction)
-      const matched = invoiceBills && options.length
+      const matched = extracted && invoiceBills && options.length
         ? matchApBatchBill(options, invoiceBills, activeLookup?.manualSelection ? previousId : null) : null
-      const selected = matched ? matched.shipment
+      const selected = !extracted ? chooseApSearchShipment(options, activeLookup?.manualSelection ? previousId : null)
+        : matched ? matched.shipment
         : chooseApShipment(options, extracted, previousId, { preferFirstHouse: Boolean(batch) })
       setLookup(options.length ? {
         reference: query, shipment: selected, options, automatic: Boolean(extracted || matched),
         manualSelection: Boolean(previousId && selected?.id === previousId && activeLookup?.manualSelection),
-        firstHouseDefault: Boolean(batch && !matched && selected?.details.houseBl && selected.id !== previousId),
+        firstHouseDefault: Boolean((!extracted || batch) && !matched && selected?.details.houseBl && selected.id !== previousId),
       } : null)
       if (!options.length) setLookupError('Shipment not found for this reference. Check the reference number and search again.')
       else if (matched?.issue) setLookupError(matched.issue)
@@ -262,6 +264,7 @@ export function ApInvoiceForm({ draftKey, draftId, batch, initialReview }) {
     event.preventDefault()
     if (!canCreate || saving) return
     if (chargeFormRef.current?.querySelector(':invalid')) {
+      if (batch) { chargeFormRef.current.reportValidity(); return }
       goToStep(3, () => chargeFormRef.current?.reportValidity())
       return
     }
@@ -287,6 +290,40 @@ export function ApInvoiceForm({ draftKey, draftId, batch, initialReview }) {
   if (draftError) {
     return <div className="portal-message"><p role="alert">{draftError}</p><Link to="/ap-invoices">Back to AP invoices</Link></div>
   }
+
+  if (batch) return <ApBatchInvoiceReview
+    batch={batch} invoice={invoice} lines={lines} invoiceFields={invoiceFields}
+    reference={reference} shipment={shipment} shipments={shipments}
+    loading={loading} saving={saving} extractionLoading={extractionLoading} isPrepared={isPrepared}
+    ready={canCreate} displayTotal={displayTotal} factor={factor} terms={terms}
+    lookupError={lookupError} ediChargeIssue={ediChargeIssue} ediInvoiceIssue={ediInvoiceIssue}
+    vendorNotice={vendorNotice} reviewNote={reviewNote} feedback={feedback}
+    reviewIssue={batch.reviewStep === 2 && shipmentSource ? '' : batch.reviewIssue}
+    formRef={chargeFormRef}
+    sourceReview={<ApInvoiceImport disabled={saving} hasCharges={isPrepared} currencies={currencies}
+      onExtract={handleExtraction} initialFile={batch.file} initialDraft={batch.extraction} batchMode
+      batchVendor={batch.perDocumentVendor ? undefined : batch.vendor} batchDefaultCode={batch.defaultBillingCode}
+      appliedExtractionId={appliedExtractionId} appliedVendor={{ name: invoice.vendor, id: invoice.payToCompanyId, notice: vendorNotice }}
+      onAppliedVendorChange={updateVendor} onApply={applyExtraction} onDefaultCodeChange={updateExtractionDefaultCode} onBusyChange={setExtractionLoading} />}
+    actions={{
+      find: () => lookupShipment(reference),
+      reference: value => { setReference(value); setLookupError(''); setFeedback('') },
+      shipment: id => {
+        const selected = shipments.find(option => option.id === id)
+        setLookup({ ...activeLookup, shipment: selected ?? null, automatic: false, manualSelection: Boolean(selected), firstHouseDefault: false })
+        if (selected) setLookupError('')
+        setFeedback('')
+      },
+      vendor: updateVendor, invoice: updateInvoice, line: updateLine,
+      defaults: () => { setInvoice(withHeaderDefaults); setFeedback('') },
+      addLine: () => {
+        if (!isPrepared) { enterManually(); return }
+        setLines(current => [...current, newLine(crypto.randomUUID(), batch)]); setFeedback('')
+      },
+      removeLine: id => { setLines(current => current.filter(line => line.id !== id)); setFeedback('') },
+      cancel, submit: saveInvoice, clear: clearCharges,
+      skip: () => batch.onSkip({ lookup: activeLookup, invoice, lines, chargeSource, appliedExtractionId }),
+    }} />
 
   return (
     <div className="create-invoice-page ap-invoice-page ap-create-page" ref={workspaceRef}>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
-import { arrivalNoticeContainerBlock, arrivalNoticeFilename, arrivalNoticePackageBlock, arrivalNoticeReport, arrivalNoticeWithContacts, createArrivalNoticePdf } from '../src/oceanArrivalNotice.js'
+import { arrivalNoticeContainerBlock, arrivalNoticeFilename, arrivalNoticeFirmCode, arrivalNoticePackageBlock, arrivalNoticeReport, arrivalNoticeWithContacts, createArrivalNoticePdf } from '../src/oceanArrivalNotice.js'
 
 const shipment = {
   printIssuer: { name: '3PLUS LOGISTICS CO.', address: '100 EXAMPLE WAY\nTORRANCE, CA', phone: '310-555-0100' },
@@ -18,6 +18,65 @@ const shipment = {
     { id: 32, fields: { fHblno: 'HOUSE-32' }, containers: [{ containerKey: 'c2', fields: {} }], goods: [] },
   ],
 }
+
+test('FIRMS code uses an explicit code from the same selected freight location', () => {
+  const doc = structuredClone(shipment)
+  Object.assign(doc.companies, { 20: 'HOUSE CFS (W183).', 21: 'MASTER CY / Y257', 22: 'MASTER CFS FIRMS CODE: E416' })
+  Object.assign(doc.master.fields, { fCylocation: 21, fCfslocation: 22 })
+  doc.houses[0].fields.fCfslocation = 20
+  const code = () => Object.fromEntries(arrivalNoticeReport(doc, 31).availability)['Firm code']
+  assert.equal(code(), 'W183')
+  doc.companies[20] = 'HOUSE CFS WITHOUT CODE'
+  assert.equal(code(), '')
+  delete doc.houses[0].fields.fCfslocation
+  assert.equal(code(), 'Y257')
+  delete doc.master.fields.fCylocation
+  assert.equal(code(), 'E416')
+  for (const value of ['WAREHOUSE 1234', 'BUILDING W183', 'TAX ID 123456789', '', null]) assert.equal(arrivalNoticeFirmCode(value), '')
+  assert.equal(arrivalNoticeFirmCode('FIRMS # a123'), 'A123')
+})
+
+test('FIRMS lookup uses only the linked freight company and tolerates a missing code or lookup failure', async () => {
+  const doc = structuredClone(shipment)
+  doc.companies[20] = 'Selected freight terminal'
+  doc.houses[0].fields.fCfslocation = 20
+  const getCode = report => Object.fromEntries(report.availability)['Firm code']
+  const report = await arrivalNoticeWithContacts(doc, 31, async () => [
+    { id: 99, fullName: 'WRONG TERMINAL (Y257)' },
+    { id: 20, fullName: 'SELECTED TERMINAL', address: '100 PORT ST\nFIRMS: W183' },
+  ])
+  assert.equal(getCode(report), 'W183')
+  const missing = await arrivalNoticeWithContacts(doc, 31, async () => [{ id: 99, fullName: 'WRONG (Y257)' }])
+  assert.equal(getCode(missing), '')
+  const offline = await arrivalNoticeWithContacts(doc, 31, async () => { throw Error('offline') })
+  assert.equal(getCode(offline), '')
+  assert.equal(Object.fromEntries(offline.availability)['Freight location'], 'Selected freight terminal')
+})
+
+test('arrival notice reads the stored PLUS FIRMS code even when the terminal name has none', async () => {
+  const doc = structuredClone(shipment)
+  doc.companies[9009] = 'LONG BEACH CONTAINER TERMINAL (PIER E)'
+  doc.houses[0].fields.fCfslocation = 9009
+  const report = await arrivalNoticeWithContacts(doc, 31, async () => [
+    { id: 1071, name: 'LONG BEACH CONTAINER TERMINAL(W183).', firmCode: 'W183' },
+    { id: 9009, name: doc.companies[9009], fullName: doc.companies[9009], firmCode: ' WAC8 ' },
+  ])
+  assert.equal(Object.fromEntries(report.availability)['Freight location'], doc.companies[9009])
+  assert.equal(Object.fromEntries(report.availability)['Firm code'], 'WAC8')
+})
+
+test('arrival notice preserves every saved FIRMS code for Garden City instead of rejecting a code list', async () => {
+  const doc = structuredClone(shipment)
+  doc.companies[11399] = 'GARDEN CITY TERMINAL'
+  doc.master.fields.fCylocation = 11399
+  for (const savedCode of ['L737, L738', 'L737 / L738', 'L737 & L738']) {
+    const report = await arrivalNoticeWithContacts(doc, 31, async () => [
+      { id: 4299, name: 'GARDEN CITY TERMINAL ( L738 )', firmCode: 'L738' },
+      { id: 11399, name: 'GARDEN CITY TERMINAL', firmCode: savedCode },
+    ])
+    assert.equal(Object.fromEntries(report.availability)['Firm code'], savedCode)
+  }
+})
 
 test('arrival notice uses the selected house and only its linked containers and cargo allocations', () => {
   const report = arrivalNoticeReport(shipment, 31, '2026-12-15')

@@ -113,3 +113,5 @@
 .oi-house-it-prefill{border:1px solid #cddbd2;border-radius:8px;padding:14px;margin:18px 0}.oi-house-it-prefill legend{font-weight:700;font-size:14px}.oi-house-it-prefill small{display:block;margin-top:10px;color:#596f62;font-size:12px}.oi-house-it-prefill .oi-lookup input{width:100%;box-sizing:border-box}
 
 .oi-house-it-prefill .oi-house-import-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.oi-house-it-prefill .oi-wide{grid-column:1/-1}@media(max-width:750px){.oi-house-it-prefill .oi-house-import-fields{grid-template-columns:1fr}}
+
+.oi-house-customs-prefill{border:1px solid #cddbd2;border-radius:8px;padding:14px;margin:18px 0;background:#f8fbf9}.oi-house-customs-prefill legend{font-weight:700;font-size:14px}.oi-house-customs-prefill .oi-house-import-fields{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:750px){.oi-house-customs-prefill .oi-house-import-fields{grid-template-columns:1fr}}

@@ -14,29 +14,48 @@ const partyFields = [
 const faxPattern = /\bfax\b[ \t.:#-]*([+\d() .-]*)$/im
 const usableFax = value => /^[+\d() .-]+$/.test(value) && value.replace(/\D/g, '').length >= 7
 
+export function arrivalNoticeFirmCode(value) {
+  const source = text(value)
+  const labeled = /\bFIRMS?(?:\s+CODE)?\s*[:#=-]?\s*([A-Z0-9]{4})\b/i.exec(source)?.[1]
+  if (labeled && /[A-Z]/i.test(labeled) && /\d/.test(labeled)) return labeled.toUpperCase()
+  return /(?:\(\s*|\/\s*)([A-Z]\d{3})\s*\)?[.\s]*$/i.exec(source)?.[1]?.toUpperCase() || ''
+}
+
+function freightLocationId(document, fields) {
+  const master = document.master.fields
+  return [fields.fCfslocation, master.fCylocation, master.fCfslocation]
+    .find(id => text(document.companies?.[id]))
+}
+
 export async function arrivalNoticeWithContacts(document, houseId, searchCompanies, signal) {
   const report = arrivalNoticeReport(document, houseId)
   const fields = document.houses.find(row => row.id === houseId).fields
   const lookups = new Map()
+  function linkedCompany(id) {
+    const name = text(document.companies?.[id])
+    if (!(id > 0) || !name) return Promise.resolve(null)
+    if (!lookups.has(id)) {
+      lookups.set(id, searchCompanies(name.slice(0, 100), signal, true)
+        .then(rows => rows.find(row => row.id === id))
+        .catch(() => null))
+    }
+    return lookups.get(id)
+  }
   await Promise.all(report.parties.map(async (party, index) => {
     const id = fields[partyFields[index][2]]
-    const name = text(document.companies?.[id])
     const block = party[1]
     const match = faxPattern.exec(block)
     if (!block || usableFax(match?.[1] || '') || (!match && /\bfax\b/i.test(block))) return
-    let fax = ''
-    if (id > 0 && name) {
-      if (!lookups.has(id)) {
-        lookups.set(id, searchCompanies(name.slice(0, 100), signal, true)
-          .then(rows => text(rows.find(row => row.id === id)?.fax))
-          .catch(() => ''))
-      }
-      fax = await lookups.get(id)
-    }
+    const fax = text((await linkedCompany(id))?.fax)
     const replacement = usableFax(fax) ? 'FAX: ' + fax : ''
     if (match) party[1] = block.replace(faxPattern, replacement).trimEnd()
     else if (replacement) party[1] = block + (/\b(?:tel|phone)\b[^\r\n]*$/i.test(block) ? '   ' : '\n') + replacement
   }))
+  const firmCode = report.availability.find(([label]) => label === 'Firm code')
+  const location = await linkedCompany(freightLocationId(document, fields))
+  const savedCode = text(location?.firmCode)
+  if (savedCode) firmCode[1] = savedCode
+  else if (!firmCode[1]) firmCode[1] = [location?.name, location?.fullName, location?.address].map(arrivalNoticeFirmCode).find(Boolean) || ''
   return report
 }
 
@@ -46,6 +65,7 @@ export function arrivalNoticeReport(document, houseId, issuedOn = new Date()) {
   if (!house?.fields.fHblno || !house.id) throw Error('Save the house B/L before creating an arrival notice.')
   const fields = house.fields
   const company = id => text(document.companies?.[id])
+  const freightLocation = company(freightLocationId(document, fields))
   const containers = new Map(document.containers.map(row => [row.key, row.fields]))
   const packageTotal = text(fields.fMarkPkg) || join(quantity(fields.fPkgs), fields.fPunit)
   const gross = text(fields.fMarkGross) || (fields.fKgs > 0 ? join(quantity(fields.fKgs, 3), 'KGS') : fields.fLbs > 0 ? join(quantity(fields.fLbs, 3), 'LBS') : '')
@@ -68,7 +88,7 @@ export function arrivalNoticeReport(document, houseId, issuedOn = new Date()) {
     ].filter(([, place, , scheduled]) => place || scheduled),
     parties: partyFields.map(([label, block, id]) => [label, text(fields[block]) || company(fields[id])]),
     availability: [
-      ['Freight location', company(fields.fCfslocation) || company(master.fCylocation) || company(master.fCfslocation)],
+      ['Freight location', freightLocation], ['Firm code', arrivalNoticeFirmCode(freightLocation)],
       ['Container return', company(master.fEmptyRtn)], ['Available date', date(fields.fAvialDate)],
       ['Last free day', date(fields.fLastFreeday)], ['G.O. date', date(fields.fGodate)], ['I.T. no.', fields.fItno || master.fItno],
       ['I.T. date', date(fields.fItdate || master.fItdate)], ['I.T. place', fields.fItplace || master.fItplace],

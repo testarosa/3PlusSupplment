@@ -50,6 +50,10 @@
   gap: .5rem;
 }
 
+.ap-batch-review-launch{display:flex;justify-content:flex-end;margin:12px 0}
+.ap-batch-page .panel-heading .btn svg{width:16px;height:16px;flex-shrink:0}
+.ap-batch-page .panel-heading>.ap-batch-row-actions .btn{display:inline-flex;align-items:center;gap:8px}
+
 
 .portal .workspace-content .ap-batch-page .btn.batch-icon-action,
 .ap-batch-page .btn.batch-icon-action {

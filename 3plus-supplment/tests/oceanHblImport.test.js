@@ -6,6 +6,31 @@ const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind
 const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
 const review=(number,pkgs)=>({include:true,fields:{fHblno:number,fPkgs:pkgs,fKgs:0},partyNames:{shipperName:'ECOPLASTIC'},companies:{},containers:[{include:true,containerNumber:'TEMU7664809',fPkgs:pkgs,fKgs:0}]})
 
+test('Customs and FDA review values apply only to their own house and reject invalid dates or flags',()=>{
+ const customsSchema={...schema,house:[...schema.house,
+  {name:'fCustomStatus',label:'Customs clearance',kind:'text',maxLength:20},
+  {name:'fClearDate',label:'Customs release date',kind:'date'},
+  {name:'fFdahold',label:'FDA hold',kind:'flag',maxLength:1},
+  {name:'fFdarlsDate',label:'FDA release date',kind:'date'},
+ ]}
+ const first=review('H1',18),second=review('H2',18)
+ Object.assign(first.fields,{fCustomStatus:'Cleared',fClearDate:'2026-12-17',fFdahold:'1',fFdarlsDate:'2026-12-18'})
+ const next=applyReviewedHouses(doc(),customsSchema,[first,second])
+ for(const name of ['fCustomStatus','fClearDate','fFdahold','fFdarlsDate'])assert.equal(next.houses[0].fields[name],first.fields[name])
+ assert.equal(next.houses[1].fields.fCustomStatus,'')
+ assert.equal(next.houses[1].fields.fClearDate,null)
+ assert.equal(next.houses[1].fields.fFdahold,'')
+ assert.equal(next.houses[1].fields.fFdarlsDate,null)
+ first.fields.fClearDate='2026-02-30'
+ assert.throws(()=>applyReviewedHouses(doc(),customsSchema,[first]),/Customs release date/)
+ first.fields.fClearDate='2026-12-17';first.fields.fFdarlsDate='2080-01-01'
+ assert.throws(()=>applyReviewedHouses(doc(),customsSchema,[first]),/FDA release date/)
+ first.fields.fFdarlsDate='2026-12-18';first.fields.fFdahold='X'
+ assert.throws(()=>applyReviewedHouses(doc(),customsSchema,[first]),/FDA hold/)
+ first.fields.fFdahold=''
+ assert.equal(applyReviewedHouses(doc(),customsSchema,[first]).houses[0].fields.fFdahold,'')
+})
+
 test('HBL contact blocks save with line breaks while company matching uses only the first line',()=>{
  const partySchema={...schema,house:[...schema.house.map(field=>field.name==='fShipper'?{...field,companionMaxLength:250}:field),
   {name:'fConsignee',kind:'company',companion:'fCname',companionMaxLength:250},
