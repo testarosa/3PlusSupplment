@@ -1,0 +1,47 @@
+.oi-ai-review .oi-review-nav {
+ position:sticky;top:64px;z-index:20;display:flex;align-items:center;gap:24px;
+ padding:0 16px;margin:20px 0;background:#193e34;color:white;border-radius:8px;
+ box-shadow:0 3px 8px #142f2317;
+}
+.oi-review-nav strong{white-space:nowrap;font-size:14px;letter-spacing:.025em}
+.oi-review-nav>div{display:flex;gap:4px;overflow-x:auto;min-width:0}
+.oi-review-nav button{border:0;background:transparent;color:#d7ebe3;font-size:14px;font-weight:600;padding:14px;cursor:pointer;white-space:nowrap}
+.oi-review-nav button[aria-current],.oi-review-nav button:hover{background:#30594e;color:white;box-shadow:inset 0 -3px #f7ae72}
+.oi-review-nav button:focus-visible{outline-offset:-4px;outline-color:white}
+.oi-ai-review h4.oi-review-heading {
+ display:flex;align-items:center;gap:12px;margin:28px 0 16px;padding:11px 15px;
+ background:#e6f1ed;color:#143f35;border-left:4px solid #22735c;border-radius:0 7px 7px 0;
+ font:700 17px/1.4 'Segoe UI',sans-serif;scroll-margin-top:134px;
+}
+.oi-review-heading>span{font-size:13px;letter-spacing:.04em;color:#25634f;border-right:1px solid #a4c8b9;padding-right:12px}
+.oi-ai-review .oi-terminal-review>p,.oi-ai-review .oi-ai-containers>p,.oi-ai-review .oi-house-review-body>p{font-size:14px;color:#4b635b}
+.oi-ai-review .oi-ai-parties{margin:14px 0;gap:18px}
+.oi-ai-review .oi-ai-company-card{padding:17px;border-color:#c9d9d2}
+.oi-ai-review .oi-ai-company-card>h4{font-size:16px;padding-bottom:10px;border-bottom:1px solid #dce6e0;margin:0 0 12px}
+.oi-ai-review .oi-ai-company-card p,.oi-ai-review .oi-ai-company-card>.oi-check,.oi-ai-review .oi-field>span:first-child,.oi-ai-review .oi-ai-edit span,.oi-ai-review .oi-location-caption,.oi-ai-review .oi-location-matched,.oi-ai-review .oi-ai-container>div label{font-size:13px;line-height:1.5}
+.oi-ai-review .oi-field>span:first-child,.oi-ai-review .oi-ai-container>div label>span{font-weight:600}
+.oi-ai-review .oi-ai-company-card>.oi-field+.oi-field{margin-top:12px}
+.oi-ai-review .oi-ai-company-card>.oi-check{margin:10px 0}
+.oi-ai-review .oi-location-mapping{padding:12px;margin-top:12px}
+.oi-ai-review .oi-location-mapping>.oi-button{font-weight:600;font-size:13px}
+.oi-ai-review .oi-ai-fields{font-size:14px}
+.oi-ai-review .oi-ai-fields th,.oi-ai-review .oi-ai-fields td{padding:12px 14px}
+.oi-ai-review .oi-ai-fields thead{background:#f3f5f3}
+.oi-ai-review .oi-ai-fields tbody th{width:19%}
+.oi-ai-review .oi-ai-fields tbody td:first-of-type{width:16%}
+.oi-ai-review .oi-ai-fields .oi-ai-edit span{font-size:12px}
+.oi-ai-review .oi-ai-containers,.oi-ai-review .oi-house-customs-prefill,.oi-ai-review .oi-house-it-prefill{min-width:0;padding:0;margin:0;border:0;background:transparent}
+.oi-ai-review .oi-house-customs-prefill .oi-house-import-fields{margin:0 0 8px;gap:16px;align-items:center}
+.oi-ai-review .oi-house-customs-prefill .oi-check{font-size:14px}
+.oi-ai-review .oi-ai-container>label{font-size:15px}
+.oi-ai-review .oi-ai-container:not(.oi-house-container){padding:16px;border:1px solid #ccddd5;border-radius:8px;margin-top:12px}
+@media(min-width:1100px){
+ .oi-ai-review .oi-ai-fields .oi-field-pair:has(.oi-ai-edit){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:14px;max-width:none}
+ .oi-ai-review .oi-ai-edit{margin:0}
+ .oi-ai-review .oi-ai-fields .oi-field-pair:has(.oi-ai-edit)>select{min-width:0}
+}
+@media(max-width:950px){
+ .oi-ai-review .oi-review-nav{padding:0 8px;gap:8px}
+ .oi-review-nav button{padding:13px 10px}
+ .oi-review-nav strong{display:none}
+}

@@ -2,8 +2,7 @@ import { hblCustomsFields } from '../oceanHblImport.js'
 import { inboundFlag } from '../oceanInboundData.js'
 
 export default function OceanHouseCustomsFields({ schema, fields, disabled, onChange }) {
-  return <fieldset className="oi-house-customs-prefill">
-    <legend>Customs &amp; FDA</legend>
+  return <fieldset className="oi-house-customs-prefill" aria-label="Customs and FDA">
     <div className="oi-house-import-fields">
       {hblCustomsFields.map(name => {
         const field = schema.house.find(item => item.name === name)
