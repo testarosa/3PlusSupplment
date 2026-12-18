@@ -3,7 +3,31 @@ import OceanCompanyMapping from './OceanCompanyMapping'
 import OceanHouseCustomsFields from './OceanHouseCustomsFields'
 import './OceanSourceChoices.css'
 import {isInboundRequiredMissing} from '../oceanFieldValidation.js'
-import {hblFields,hblInBondFields,hblCustomsFields,houseBillKey,housePartyFields,initialHouseParties,changeHouseParty,splitHouseParty,housePartyBlock,houseBrokerBlock} from '../oceanHblImport.js'
+import {hblFields,hblInBondFields,hblCustomsFields,houseBillKey,housePartyFields,initialHouseParties,selectHouseCompany,changeHouseParty,splitHouseParty,housePartyBlock,houseBrokerBlock,houseNotifyBlock} from '../oceanHblImport.js'
+import {hasOceanCompanyName} from '../api/oceanInbound'
+function NotifyLookup({Lookup,name,onSelect,disabled}){
+ const query=name.trim()
+ const [check,setCheck]=useState(null)
+ useEffect(()=>{
+  if(!query||disabled)return
+  const controller=new AbortController()
+  const timer=setTimeout(async()=>{
+   try{
+    const found=query.length<=100 && await hasOceanCompanyName(query,controller.signal)
+    if(!controller.signal.aborted)setCheck({query,status:found?'found':'missing'})
+   }catch{
+    if(!controller.signal.aborted)setCheck({query,status:'error'})
+   }
+  },500)
+  return ()=>{clearTimeout(timer);controller.abort()}
+ },[query,disabled])
+ const status=!disabled&&check?.query===query?check.status:null
+ return <div className={status==='missing'?'oi-field is-required-missing':'oi-field'}>
+  <Lookup company companyContact invalid={status==='missing'} value={name} disabled={disabled} onSelect={onSelect}/>
+  {status==='missing'&&<small role="status" className="oi-notify-warning">No exact match in PLUS. Search by company name and select a Notify party.</small>}
+  {status==='error'&&<small role="status">Could not verify the Notify party. Check the company name in PLUS.</small>}
+ </div>
+}
 const single=values=>Object.fromEntries(Object.entries(values).map(([name,options])=>[name,options.length===1?options[0].value:'']))
 function SourceChoices({options,value,onChange,disabled,label}){
  return <div className="oi-source-conflict" role="group" aria-label={label}><strong>Different values found — choose a source</strong><div className="oi-source-options">{options.map((option,index)=>{const selected=String(value??'')!==''&&String(value)===String(option.value);return <button type="button" key={index} className={selected?'is-selected':''} aria-pressed={selected} disabled={disabled} onClick={()=>onChange(option.value)}><span className="oi-source-filename">Source {index+1}: {option.source}</span><span className="oi-source-value">{String(option.value)}</span><span className="oi-source-state">{selected?'✓ Selected':'Use this value'}</span></button>})}</div>{!options.some(option=>String(option.value)===String(value))&&<small>{value==null||value===''?'No source selected. Choose a value above or enter a corrected value below.':'Using your edited value below.'}</small>}</div>
@@ -31,19 +55,25 @@ export default function OceanHouseImportReview({houses,document,schema,Lookup,di
   <div className="oi-ai-parties">{Object.entries(housePartyFields).map(([role,field])=>{
    const values=house.parties[field.name],block=review.partyNames[field.name]||''
    const {name,details}=splitHouseParty(block)
+   const hasSourceName=Boolean(values?.some(option=>splitHouseParty(option.value).name.trim()))
    const descriptor=schema.house.find(item=>item.name===field.id),label=descriptor?.label||role
    const customerUsesConsignee=review.customerFromConsignee&&review.companies.consignee?.id&&name===splitHouseParty(review.partyNames.consigneeName).name
    const change=value=>update(house.key,current=>changeHouseParty(current,field.name,value))
+   const direct=(company,text)=>update(house.key,current=>{
+    const value=company?.name||text||''
+    const next=changeHouseParty(current,field.name,role==='notify'?houseNotifyBlock(company,text,details):housePartyBlock(value,details))
+    return {...next,companies:{...next.companies,[role]:company?.id?{...company,sourceName:value.trim(),once:true}:null}}
+   })
    return <section className="oi-ai-company-card" key={role}>
     <h4>{label}</h4>
-    {role==='customer'&&review.customerFromConsignee&&<p>Defaulted from consignee. You can choose a different customer.</p>}
-    <label className="oi-field"><span>{field.textLookup?label+' name':'Name on document'}</span>
+    {role==='customer'&&review.customerFromConsignee&&name&&<p>Suggested from the consignee. Choose a different customer without changing the consignee.</p>}
+    <label className="oi-field"><span>{field.textLookup||!hasSourceName?label+' name':'Name on document'}</span>
      {values?.length>1&&<SourceChoices options={values} value={block} disabled={disabled||exists} label={'Conflicting '+label.toLowerCase()+' details'} onChange={change}/>}
-     {field.textLookup?<Lookup company companyContact={role==='broker'} value={name} disabled={disabled||exists} onSelect={(company,text)=>change(role==='broker'?houseBrokerBlock(company,text,details):housePartyBlock(company?.name||text||'',details))}/>:<input aria-label={label+' name'} disabled={disabled||exists} value={name} onChange={event=>change(housePartyBlock(event.target.value,details))}/>}
+     {role==='notify'&&!hasSourceName?<NotifyLookup Lookup={Lookup} name={name} onSelect={direct} disabled={disabled||exists}/>:field.textLookup?<Lookup company companyContact value={name} disabled={disabled||exists} onSelect={(company,text)=>change(houseBrokerBlock(company,text,details))}/>:!hasSourceName?<Lookup company value={name} disabled={disabled||exists} onSelect={direct}/>:<input aria-label={label+' name'} disabled={disabled||exists} value={name} readOnly={hasSourceName} onChange={event=>change(housePartyBlock(event.target.value,details))}/>}
     </label>
-    {field.companion&&<label className="oi-field"><span>Address, phone, and fax, one per line</span><textarea rows={5} disabled={disabled||exists} value={details} onChange={event=>change(housePartyBlock(name,event.target.value))}/>{descriptor?.companionMaxLength>0&&<small>{block.length} / {descriptor.companionMaxLength} characters including the company name</small>}</label>}
-    {!field.textLookup&&name&&<OceanCompanyMapping required={role==='customer'&&!review.companies.customer?.id&&!customerUsesConsignee} sourceName={name} companyType={role} label={label} Lookup={Lookup} disabled={disabled||exists} onChange={company=>update(house.key,current=>({...current,companies:{...current.companies,[role]:company}}))}/>}
-    <small>{role==='broker'?'Select the broker from PLUS to fill in blank contact details.':field.textLookup?'Type a name or select a company name from PLUS.':role==='customer'?'A named customer must be mapped before including this house.':'The reviewed name is saved on the house B/L. A mapping links it to a PLUS company.'}</small>
+    {field.companion&&<label className="oi-field"><span>Address, phone, and fax, one per line</span><textarea rows={5} disabled={disabled||exists} value={details} onChange={event=>change(housePartyBlock(name,event.target.value))}/>{descriptor?.companionMaxLength>0&&<small className={role==='broker'&&block.length>descriptor.companionMaxLength?'oi-over-limit':undefined}>{block.length} / {descriptor.companionMaxLength} characters including the company name</small>}</label>}
+    {!field.textLookup&&hasSourceName&&name.trim()&&<OceanCompanyMapping required={role==='customer'&&!review.companies.customer?.id&&!customerUsesConsignee} sourceName={name.trim()} companyType={role} label={label} Lookup={Lookup} disabled={disabled||exists} onChange={company=>update(house.key,current=>selectHouseCompany(current,role,company))}/>}
+    <small>{role==='broker'?'Only the address will be shortened if the broker details exceed 100 characters.':role==='notify'?'Selecting a company fills the address, phone and fax. The document name stays on the house B/L.':!hasSourceName?(customerUsesConsignee&&!review.companies.customer?.id?'Using the selected consignee for this shipment.':'Select a PLUS company for this shipment only. No mapping will be saved.'):role==='customer'?'Choose a PLUS customer before including this house.':'The printed name stays on the house B/L.'}</small>
    </section>
   })}</div>
  </section>

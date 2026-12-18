@@ -74,7 +74,7 @@ test('extracts a normal AP batch without the previous six-request pause', async 
   assert.deepEqual(pauses, [])
   assert.equal(results.filter(([, phase]) => phase === 'extracted').length, 7)
   assert.deepEqual(results.filter(([, phase]) => phase === 'failed'), [[1, 'failed']])
-  assert.deepEqual(progress.at(-1), { phase: 'finished', processed: 8, total: 8 })
+  assert.deepEqual(progress.at(-1), { phase: 'finished', uploaded: 7, processed: 8, failed: 1, total: 8 })
 })
 
 test('waits and retries a throttled file once, then stops without consuming the remaining files', async () => {
@@ -177,4 +177,22 @@ test('a throttle reduces subsequent requests from five to two while preserving a
  await new Promise(resolve=>setImmediate(resolve));assert.equal(active,2)
  while(releases.size){for(const release of [...releases.values()])release();await new Promise(resolve=>setImmediate(resolve))}
  await run;assert.equal(peakAfterCooldown,2);assert.equal(calls,21);assert.deepEqual(published,rows.map(row=>row.id))
+})
+
+test('upload progress precedes processing, counting each file once across retries', async () => {
+  const updates = []
+  let attempts = 0, clock = 0
+  await extractApBatchInvoices(extractionRows.slice(0, 2), async (file, signal, uploaded) => {
+    uploaded()
+    uploaded()
+    if (++attempts === 1) throw { response: { status: 429 } }
+    return { file }
+  }, () => {}, event => updates.push(event), {
+    signal: new AbortController().signal, concurrency: 1,
+    now: () => clock, wait: async ms => { clock += ms },
+  })
+  assert.ok(updates.some(event => event.uploaded === 1 && event.processed === 0))
+  assert.ok(updates.some(event => event.phase === 'waiting' && event.uploaded === 1))
+  assert.ok(updates.every(event => event.uploaded <= 2))
+  assert.deepEqual(updates.at(-1), { phase: 'finished', uploaded: 2, processed: 2, failed: 0, total: 2 })
 })

@@ -74,6 +74,35 @@
   flex-shrink: 0;
 }
 
+.ap-invoice-page .ap-lookup .field select {
+  appearance: none;
+  width: 100%;
+  padding-right: 3.25rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border-color: #94b8aa;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' fill='none' stroke='%23165744' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 10px center / 20px 20px no-repeat,
+    linear-gradient(to left, #e6f3ed 40px, #b6d3c6 40px 41px, #fff 41px);
+}
+
+.ap-invoice-page .ap-lookup .field select:enabled:hover {
+  border-color: #17634d;
+}
+
+.ap-invoice-page .ap-lookup .field select:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
+@media (forced-colors: active) {
+  .ap-invoice-page .ap-lookup .field select {
+    appearance: auto;
+    background: none;
+    padding-right: .5rem;
+  }
+}
+
 .ap-invoice-page .ap-invoice-form fieldset {
   min-width: 0;
   margin: 0;
@@ -160,3 +189,80 @@
 }
 
 .ap-vendor-mapping { border-top: 1px solid #d8ded9; margin-top: .8rem; padding-top: .6rem; }
+
+.ap-create-page[data-batch-review] {
+  --review-accent: #195c48;
+  gap: .8rem;
+}
+.portal .workspace-content[data-billing] .ap-create-page[data-batch-review] .ap-page-heading h1 {
+  font-weight: 700;
+  font-family: inherit;
+  font-size: 1.4rem;
+}
+.ap-create-page[data-batch-review] .ap-page-heading p { overflow-wrap: anywhere; font-size: .86rem; }
+.ap-create-page[data-batch-review] .ap-page-heading .inline-error {
+  margin-top: .6rem;
+  border-radius: 7px;
+  color: #92351e;
+  padding: .65rem .85rem;
+}
+.portal .workspace-content[data-billing] .ap-create-page[data-batch-review] .crdr-stage .panel {
+  padding: .7rem 1rem;
+  border: 1px solid var(--portal-line);
+  border-radius: 10px;
+  gap: .7rem;
+}
+.portal .workspace-content[data-billing] .ap-create-page[data-batch-review] .panel-heading h2 {
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--review-accent);
+}
+.ap-create-page[data-batch-review] .ap-review-form { gap: .8rem; }
+.ap-create-page[data-batch-review] .header-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+}
+.ap-create-page[data-batch-review] .field { min-width: 0; font-size: .85rem; }
+.ap-create-page[data-batch-review] .ap-received { font-size: .85rem; align-self: center; }
+.portal .workspace-content[data-billing] .ap-create-page[data-batch-review] .ap-batch-review-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  box-shadow: 0 3px 14px #193f3014;
+  border-color: #b7d3c6;
+  background: #f5faf7;
+}
+.ap-batch-review-total { margin-right: auto; display: grid; color: var(--review-accent); }
+.ap-batch-review-total span { font-size: .78rem; }
+.ap-batch-review-total strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.ap-batch-review-footer .ap-review-note { flex: 1 1 16rem; font-size: .8rem; }
+.ap-batch-review-footer .inline-error { width: 100%; }
+@media (min-width: 1100px) {
+  .ap-create-page[data-batch-review] .header-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)) minmax(0, .65fr); }
+}
+@media (max-width: 800px), (max-height: 520px) {
+  .ap-batch-review-footer .ap-review-note { text-align: left; }
+}
+
+.portal .workspace-content[data-billing] .ap-create-page[data-batch-review] .ap-page-heading {
+  padding: 0 0 .7rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+}
+.ap-create-page[data-batch-review] .ap-page-heading .inline-error { flex-basis: 100%; margin-top: .2rem; }
+.ap-create-page[data-batch-review] .ap-step-actions { align-items: center; gap: 1rem; }
+
+.ap-create-page[data-batch-review] .ap-page-heading h1 { scroll-margin-top: 6rem; }
+.ap-review-remaining {
+  margin-inline-start: auto;
+  padding: .35rem .75rem;
+  border-radius: 1rem;
+  background: #deeee6;
+  color: var(--review-accent);
+  font-size: .85rem;
+  font-weight: 700;
+}
+.ap-batch-review-footer .action-row { flex-wrap: wrap; }

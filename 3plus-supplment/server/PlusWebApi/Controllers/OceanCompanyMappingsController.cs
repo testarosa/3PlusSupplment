@@ -25,7 +25,14 @@ public sealed class OceanCompanyMappingsController(PlusDbContext db,IConfigurati
                 var prefix=sourceName.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries)[0];
                 candidates=await db.TCompanies.AsNoTracking().Where(c=>c.FSname.StartsWith(prefix)||c.FFname.StartsWith(prefix)).OrderBy(c=>c.FSname).ThenBy(c=>c.FId).Take(15).Select(c=>new{id=c.FId,name=c.FSname,fullName=c.FFname,bondNumber=c.FBondNo}).ToListAsync(token);
             }
-            return Ok(new{mapping,match,candidates,matchKind=saved is not null?"saved":match is not null?"exact":mapping is not null?"stale":"unresolved"});
+            var matchKind=saved is not null?"saved":match is not null?"exact":mapping is not null?"stale":"unresolved";
+            if(companyType=="notify"){
+                var ids=candidates.Select(c=>c.id).ToList();
+                if(saved is not null)ids.Add(saved.id);
+                var contacts=await OceanInboundWorkspaceController.CompanyContacts(db,db.TCompanies.AsNoTracking().Where(c=>ids.Contains(c.FId)),token);
+                return Ok(new{mapping,match=contacts.FirstOrDefault(c=>c.Id==match?.id),candidates=contacts,matchKind});
+            }
+            return Ok(new{mapping,match,candidates,matchKind});
         }catch(InboundValidationException error){return BadRequest(new ProblemDetails{Title=error.Message});}
     }
     [HttpPost]

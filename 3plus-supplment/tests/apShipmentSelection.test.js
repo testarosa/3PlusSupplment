@@ -7,6 +7,15 @@ const house = { id: 'house', details: { masterBl: '001-1234', houseBl: 'H-77' } 
 const otherHouse = { id: 'other', details: { masterBl: '001-1234', houseBl: 'H-78' } }
 const options = [house, otherHouse, master]
 
+test('manual AP lookup prefers a matching extracted house, then any house, then the master', () => {
+  const first = { ...house, id: 'house:1:H-77' }
+  const second = { ...otherHouse, id: 'house:2:H-78' }
+  const bills = [master, first, second]
+  assert.equal(chooseApSearchShipment(bills, null, { hblNumber: 'H-78' }), second)
+  assert.equal(chooseApSearchShipment(bills, null, { hblNumber: 'missing' }), first)
+  assert.equal(chooseApSearchShipment([master], null, { hblNumber: 'missing' }), master)
+})
+
 test('Find shipment selects an HBL before an MBL regardless of result order or a master search match', () => {
   assert.equal(chooseApSearchShipment([master, house, otherHouse]), house)
   assert.equal(chooseApSearchShipment([house, { ...master, searchMatch: true }]), house)

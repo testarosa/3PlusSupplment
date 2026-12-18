@@ -1,0 +1,48 @@
+.ap-extraction-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem 1.75rem;
+  margin: .8rem 0 1rem;
+  padding: .9rem 1rem;
+  background: #f5f8f5;
+  border: 1px solid #d9e5dc;
+  border-radius: 10px;
+  font-size: .875rem;
+}
+.ap-extraction-progress p { grid-column: 1 / -1; margin: 0; }
+.ap-progress-label { display: flex; gap: .55rem; align-items: center; color: #244235; }
+.ap-progress-label span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; color: #53675e; font-size: .8rem; }
+.ap-progress-label span:first-child {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: #e1ebe5;
+  border-radius: 50%;
+  font: 600 .75rem system-ui;
+}
+.ap-progress-label span.is-complete { color: white; background: #19654f; }
+.ap-progress-label .is-active::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid #b6d7cb;
+  border-top-color: #12664f;
+  animation: ap-stage-spin .85s linear infinite;
+}
+.ap-progress-track { margin-top: .65rem; height: 6px; border-radius: 6px; background: #dae6df; overflow: hidden; }
+.ap-progress-track > div { height: 100%; background: #19765d; border-radius: inherit; transition: width .35s ease; }
+@keyframes ap-stage-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ap-progress-label .is-active::before { animation: none; }
+  .ap-progress-track > div { transition: none; }
+}
+.ap-extraction-progress .ap-elapsed {
+  grid-column: 1 / -1;
+  justify-self: end;
+  color: #244235;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

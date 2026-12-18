@@ -40,6 +40,11 @@ Reject(()=>service.Apply(master,Row(10,"m",("fProfitShare",101)),OceanInboundSch
 Reject(()=>service.Apply(OceanInboundDocuments.New<TOimcontainer>(),Row(0,"c",("fContainerNo","C1"),("fPkgs",1.5)),OceanInboundSchema.Container),"Integer package field");
 Reject(()=>service.Apply(OceanInboundDocuments.New<TOihacct>(),Row(0,"charge",("fPreCost",1.001)),OceanInboundSchema.HouseCharge),"Charge amount precision");
 var goods=OceanInboundDocuments.New<TOihpono>();service.Apply(goods,Row(0,"g",("fDescription","Garments"),("fUprice",1.2345)),OceanInboundSchema.Goods);Check(goods.FUprice==1.2345,"Goods unit price precision");
+var existingBlankGoods=OceanInboundDocuments.New<TOihpono>();
+service.Apply(existingBlankGoods,Row(40,"g40",("fDescription","")),OceanInboundSchema.Goods);
+Check(existingBlankGoods.FDescription=="","Existing generated goods rows can keep their blank description when the shipment is edited");
+Reject(()=>service.Apply(OceanInboundDocuments.New<TOihpono>(),Row(0,"new-goods",("fDescription","")),OceanInboundSchema.Goods),"An operator-created goods row requires a description");
+Reject(()=>service.Apply(goods,Row(41,"g41",("fDescription","")),OceanInboundSchema.Goods),"An existing goods description cannot be cleared");
 var house=OceanInboundDocuments.New<TOihmain>();service.Apply(house,Row(0,"h",("fHblno","H1"),("fImemo","Line one\nLine two")),OceanInboundSchema.House);Check(house.FImemo=="Line one\nLine two","Multiline memo retention");
 Check(house.Rowguid!=Guid.Empty&&house.FShipmentid is not null,"Initialize legacy strings and replication GUID");
 var graph=Graph();var revision=OceanInboundDocuments.Revision(graph);graph.Master.FU2date=DateTime.Now;Check(OceanInboundDocuments.Revision(graph)!=revision,"External audit change must invalidate revision");
@@ -74,6 +79,21 @@ Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Ves
 var maxSelection=Enumerable.Range(1,101).Select(id=>new InboundScheduleRow(id,"revision")).ToList();
 Reject(()=>OceanInboundScheduleUpdates.ValidateRequest(scheduleRequest with {Shipments=maxSelection}),"Schedule batch limit");
 
+var packageSources=new List<ContainerPackageSource>{new(1,10,"HOUSE-A",100,20,"TGBU5783964",10),new(2,11,"HOUSE-B",100,20,"TGBU5783964",5),new(3,12,"HOUSE-C",200,20,"TGBU5783964",25),new(4,10,"HOUSE-A",100,21,"OTHERBOX",7)};
+var customerGroups=OceanContainerAllocations.Group(packageSources);
+var sharedBox=customerGroups.Single(group=>group.ContainerNo=="TGBU5783964");
+Check(sharedBox.Packages==40&&sharedBox.Customers.Length==2,"Container package totals group by customer, not by house");
+Check(sharedBox.Customers.Single(customer=>customer.CustomerId==100).Packages==15,"Repeated customer houses combine their container allocation packages");
+Check(sharedBox.Customers.Single(customer=>customer.CustomerId==100).HouseIds.SequenceEqual(new[]{10,11}),"Allocation retains all source house IDs");
+Check(customerGroups.Single(group=>group.ContainerNo=="OTHERBOX").Packages==7,"Customer packages remain separate between containers");
+Reject(()=>OceanContainerAllocations.Group([packageSources[0] with {Packages=-1}]),"Negative package allocation");
+Reject(()=>OceanContainerAllocations.Group([packageSources[0],packageSources[0]]),"Duplicate allocation source row");
+Reject(()=>OceanContainerAllocations.Group([packageSources[0],packageSources[1] with {ContainerId=999}]),"Duplicate physical container numbers");
+Check(OceanContainerAllocations.Group([packageSources[0] with {CustomerId=0}])[0].Customers[0].CustomerId==0,"Missing customers remain visible rather than shifting charges to others");
+var packageRevision=OceanContainerAllocations.Revision(1,"OI-53953","MBL","LA",packageSources);
+Check(packageRevision==OceanContainerAllocations.Revision(1,"OI-53953","MBL","LA",packageSources.AsEnumerable().Reverse()),"Allocation revision order is stable");
+Check(packageRevision!=OceanContainerAllocations.Revision(1,"OI-53953","MBL","LA",packageSources.Select(row=>row.AllocationId==1?row with {Packages=11}:row)),"Changed package totals invalidate invoice preparation");
+Check(packageRevision!=OceanContainerAllocations.Revision(1,"OI-53953","MBL","LA",packageSources.Select(row=>row.AllocationId==1?row with {CustomerId=300}:row)),"Changed house customers invalidate invoice preparation");
 Console.WriteLine($"PASS: {passed} ocean inbound schema, validation, ownership, precision and revision checks. No database writes performed.");
 
 // Location mapping normalization, role isolation and PLUS-only source identifiers.

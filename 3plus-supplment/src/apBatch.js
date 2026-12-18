@@ -17,13 +17,22 @@ function waitForExtractionWindow(ms, signal) {
   })
 }
 
-export async function extractApBatchInvoices(rows, extract, onResult, onProgress, {
-  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = 5, prepare = async draft => draft,
+export function extractApBatchInvoices(rows, extract, onResult, onProgress, options) {
+  return runExtraction(rows, extract, onResult, onProgress, 5, options)
+}
+
+export function extractBillDocuments(rows, extract, onResult, onProgress, options) {
+  return runExtraction(rows, extract, onResult, onProgress, 10, options)
+}
+
+async function runExtraction(rows, extract, onResult, onProgress, maxWorkers, {
+  signal, now = () => performance.now(), wait = waitForExtractionWindow, concurrency = maxWorkers, prepare = async draft => draft, onFileFinished,
 }) {
   const requests = []
   let processed = 0, next = 0, stopped = false, cooldownUntil = 0
   const skipped = Symbol('stopped extraction')
-  let capacity = Math.max(1,Math.min(5,Math.floor(concurrency)||1)), activeRequests = 0
+  const workers = Math.min(rows.length, Math.max(1, Math.min(maxWorkers, Math.floor(concurrency) || 1)))
+  let capacity = workers, activeRequests = 0
   const capacityWaiters = new Set()
   async function acquireCapacity(){
     while(activeRequests>=capacity){
@@ -39,7 +48,9 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
   }
   const completed = new Map()
   let publishIndex = 0, publishing = Promise.resolve()
-  const progress = (phase) => onProgress({ phase, processed, total: rows.length })
+  const uploaded = new Set()
+  let failed = 0
+  const progress = (phase) => onProgress({ phase, uploaded: uploaded.size, processed, failed, total: rows.length })
 
   async function extractFile(row) {
     for (let attempt = 0; ;) {
@@ -63,7 +74,17 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
       requests.push(now())
       progress('extracting')
       try {
-        return await extract(row.file, signal, row)
+        let active = true
+        const markUploaded = () => {
+          if (!active || signal.aborted || uploaded.has(row)) return
+          uploaded.add(row)
+          progress('extracting')
+        }
+        try {
+          const draft = await extract(row.file, signal, markUploaded)
+          markUploaded()
+          return draft
+        } finally { active = false }
       } catch (error) {
         signal.throwIfAborted()
         if(error.response?.status!==429)throw error
@@ -89,9 +110,13 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
           }catch(error){
             signal.throwIfAborted()
             if([401,403,429,503].includes(error.response?.status))stopped=true
+            failed++
             onResult(row.id,{phase:'failed',error})
           }
-        }else onResult(row.id,result)
+        }else {
+          if(result.phase==='failed')failed++
+          onResult(row.id,result)
+        }
         if(result.phase!=='pending')processed++
         progress('extracting')
       }
@@ -113,10 +138,10 @@ export async function extractApBatchInvoices(rows, extract, onResult, onProgress
         if([401,403,429,503].includes(error.response?.status))stopped=true
         completed.set(index,{phase:'failed',error})
       }
+      onFileFinished?.(row.id, completed.get(index))
       publishReady()
     }
   }
-  const workers=Math.min(rows.length,Math.max(1,Math.min(5,Math.floor(concurrency)||1)))
   const outcomes=await Promise.allSettled(Array.from({length:workers},()=>worker()))
   const failure=outcomes.find(result=>result.status==='rejected')
   if(failure){await publishing.catch(()=>{});throw failure.reason}

@@ -119,11 +119,11 @@ export default function ApInvoiceImport({
 
   return <section className="ap-source-card ap-import" aria-labelledby="ap-import-heading">
     {mappingPrompt && <ApVendorMappingDialog key={mappingPrompt.promptId} {...mappingPrompt} />}
-    <h3 id="ap-import-heading">Import Invoice or Delivery Order</h3>
+    <h3 id="ap-import-heading">{isBatch ? 'Confirm invoice details' : 'Import Invoice or Delivery Order'}</h3>
     <p>{initialDraft ? 'Review the extracted document and apply its details before continuing.'
       : apExtractionEnabled ? 'Use 3Plus AI to extract a vendor invoice or delivery order, including delivery orders without charges.'
       : 'Document extraction is unavailable. Use Manual Entry to prepare charges.'}</p>
-    {apExtractionEnabled && <div className="ap-import-controls">
+    {!isBatch && apExtractionEnabled && <div className="ap-import-controls">
       {(!isBatch || file) && <DocumentDropzone label="Vendor invoice or delivery order file" file={file}
         disabled={disabled || loading || mappingBusy || isBatch}
         disabledHint={isBatch ? 'This file came from the batch queue.' : undefined}

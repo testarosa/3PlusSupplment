@@ -262,6 +262,9 @@ function CreateInvoice({
   title = "Create Invoice",
   lclContainer = false,
   onCancel = null,
+  beforeSave = null,
+  onSaved = null,
+  onUnconfirmed = null,
 }) {
   const navigate = useNavigate();
   const auth = useSelector(selectAuth);
@@ -288,8 +291,8 @@ function CreateInvoice({
     currentUser?.Id ??
     "";
   const userNameForTemplates = loginUserId || String(userIdForPayload);
-  const [blList, setBlList] = useState([]);
-  const [selectedBL, setSelectedBL] = useState("");
+  const [blList, setBlList] = useState(initialData?.shipment?.bill ? [initialData.shipment.bill] : []);
+  const [selectedBL, setSelectedBL] = useState(initialData?.shipment?.bill || "");
   // editable header fields
   const [billTo, setBillTo] = useState(initialData?.billTo ?? "");
   const [selectedCustomerId, setSelectedCustomerId] = useState(
@@ -302,7 +305,7 @@ function CreateInvoice({
     query: "",
   });
   const [customerOptions, setCustomerOptions] = useState([]);
-  const [blMeta, setBlMeta] = useState({});
+  const [blMeta, setBlMeta] = useState(initialData?.shipment?.bill ? {[initialData.shipment.bill]:initialData.shipment.meta} : {});
   const billLookupRef = useRef(null);
   const parseDate = (v) => {
     if (!v) return null;
@@ -341,7 +344,7 @@ function CreateInvoice({
   );
 
   const [lookupCharges, setLookupCharges] = useState(null);
-  const [preparedSource, setPreparedSource] = useState(null);
+  const [preparedSource, setPreparedSource] = useState(initialData?.shipment?.bill ? {kind:"allocation",label:"Shared-container package allocation",reference:initialData.ref,bl:initialData.shipment.bill} : null);
   const [templateResult, setTemplateResult] = useState(null);
   const [templateChoice, setTemplateChoice] = useState(null);
   const [containerAllocation, setContainerAllocation] = useState(null);
@@ -351,6 +354,7 @@ function CreateInvoice({
   const [savedFreightOwners, setSavedFreightOwners] = useState({});
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(null);
+  const [saveUnconfirmed,setSaveUnconfirmed] = useState(false);
   const reviewHeading = useRef(null);
   const blDrafts = useRef(new Map());
 
@@ -1229,7 +1233,7 @@ function CreateInvoice({
 
   const freightSelectionChanged = isPrepared && preparedSource?.freightHouseId != null &&
     preparedSource.freightHouseId !== freightBillingHouseId;
-  const canSave = isPrepared && !saveLoading && !saveFeedback?.success && !freightSelectionChanged &&
+  const canSave = isPrepared && !saveLoading && !saveUnconfirmed && !saveFeedback?.success && !freightSelectionChanged &&
     coerceNumber(selectedCustomerId) > 0 && invoicePostDate && invoiceDate && items.length > 0 &&
     items.every((line) => String(line.billingCode ?? "").trim() && String(line.description ?? "").trim() &&
       String(line.rate).trim() !== "" && Number.isFinite(Number(line.rate)) &&
@@ -1240,8 +1244,10 @@ function CreateInvoice({
     if (!canSave) return;
     setSaveLoading(true);
     setSaveFeedback(null);
+    let saveSent = false;
 
     try {
+      if(beforeSave)await beforeSave({customerId:coerceNumber(selectedCustomerId),reference:selectedRef,shipment:selectedMeta,items});
       // Convert dates to ISO format for API
       const formatDateForAPI = (date) => {
         if (!date) return new Date().toISOString();
@@ -1281,7 +1287,9 @@ function CreateInvoice({
         oiRates: oiRates,
       };
 
+      saveSent = true;
       const response = await saveInvoice(apiPayload);
+      saveSent = false;
       if (!response?.success) throw new Error(response?.message || "Failed to save invoice");
       const createdNumber = String(response?.data?.tInvohd?.fInvoiceNo ?? response?.data?.tInvohd?.FInvoiceNo ?? '').trim();
       setInvoiceNumber(createdNumber);
@@ -1289,8 +1297,11 @@ function CreateInvoice({
       if (sharedContainerSelected && billsCustomerFreight && preparedSource?.kind === 'template') {
         setSavedFreightOwners((previous) => ({ ...previous, [freightGroupKey]: freightBillingHouseId }));
       }
+      if(onSaved)onSaved(response);
       if (typeof onCancel === "function") onCancel();
     } catch (error) {
+      const status=error.response?.status;
+      if(onUnconfirmed&&saveSent&&(!status||status>=500||status===408)){setSaveUnconfirmed(true);onUnconfirmed();}
       setSaveFeedback({ success: false, message: error?.response?.data?.message || error.message || "Could not save the invoice." });
     } finally {
       setSaveLoading(false);
@@ -1308,6 +1319,7 @@ function CreateInvoice({
         <div className="hero-copy">
           <p className="eyebrow">Invoice studio</p>
           <h3>{title}</h3>
+          {initialData?.shipment&&<p>Amounts are allocated by container packages. Return to the shared-container template to change totals or billing codes.</p>}
         </div>
       </section>
 
@@ -1888,7 +1900,7 @@ function CreateInvoice({
           </div>
         </div>
         <div className="action-row">
-          <button type="button" className="btn ghost" onClick={internalCancel}>
+          <button type="button" className="btn ghost" disabled={saveLoading} onClick={internalCancel}>
             {saveFeedback?.success ? "Back to Invoices" : "Cancel"}
           </button>
           <button

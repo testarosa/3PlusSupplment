@@ -16,8 +16,28 @@ test('applying AI containers uses 40HQ by default and retains explicit sizes and
  assert.deepEqual(next.containers.map(row=>row.fields.fConType),['20GP','40HQ','40HQ','40FR'])
 })
 import {groupMblExtractions,applyMblImport,houseUploadExtraction,needsMblLocationMapping} from '../src/oceanMblImport.js'
+import {withInboundMasterFields} from '../src/oceanInboundData.js'
 const schema={master:['fMblno','fVessel','fLoadingPort','fEtd'].map(name=>({name,kind:name==='fEtd'?'date':'text',maxLength:100})),container:[{name:'fContainerNo'},{name:'fConType'},{name:'fSealNo'},{name:'fPkgs',kind:'number'}]}
 const document=()=>({master:{id:12,key:'m12',fields:{fMblno:'EGLV123',fAgent:5,fCarrier:6,fVessel:'OLD',fLoadingPort:'OLD PORT',fLcode:99}},containers:[],houses:[{id:3}],charges:[{id:4}],companies:{5:'Existing'},bondNumbers:{}})
+
+test('master Final ETA defaults to ETA on load and follows ETA edits until a separate date is set',()=>{
+ const original = document()
+ original.master.fields.fEta = '2026-12-16T00:00:00'
+ const loaded = withInboundMasterFields(original)
+ assert.equal(loaded.master.fields.fFeta, original.master.fields.fEta)
+
+ const updated = withInboundMasterFields(loaded, {fEta:'2026-12-17'})
+ assert.equal(updated.master.fields.fFeta, '2026-12-17')
+ const separate = withInboundMasterFields(updated, {fFeta:'2026-12-20'})
+ assert.equal(withInboundMasterFields(separate, {fEta:'2026-12-18'}).master.fields.fFeta, '2026-12-20')
+})
+
+test('applying extracted ETA fills a missing Final ETA and preserves a selected Final ETA',()=>{
+ const scheduleSchema = {...schema, master:[...schema.master, {name:'fEta',kind:'date'}, {name:'fFeta',kind:'date'}]}
+ const fields = {fEta:'2026-12-16'}
+ assert.equal(applyMblImport(document(), scheduleSchema, {fields,containers:[]}).master.fields.fFeta, '2026-12-16')
+ assert.equal(applyMblImport(document(), scheduleSchema, {fields:{...fields,fFeta:'2026-12-20'},containers:[]}).master.fields.fFeta, '2026-12-20')
+})
 test('sources group by master, retain conflicts and never combine unrelated MBLs',()=>{
  const data=(mbl,vessel,seal)=>({shipments:[{fields:{fMblno:mbl,fVessel:vessel},shipperName:'RAMSES',containers:[{fContainerNo:'ABCD1234567',fSealNo:seal}],warnings:[]}]})
  const groups=groupMblExtractions([{name:'A.pdf',data:data('EGLV 123','A','X')},{name:'Second-master.pdf',data:data('EGLV123','B','Y')},{name:'Other.pdf',data:data('ONEY456','C','Z')}])
@@ -97,8 +117,8 @@ test('CY and CFS autocomplete selections apply directly without company mappings
  }
 })
 test('unresolved and stale source mappings cannot be applied; long names use a selected PLUS code',()=>{
- assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'}}),/Map/)
- assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'},locations:{fLoadingPort:{id:123,name:'BUSAN',sourceName:'MOBILE'}}}),/Map/)
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'}}),/Select a PLUS location/)
+ assert.throws(()=>applyMblImport(document(),schema,{fields:{fLoadingPort:'BUSAN'},locations:{fLoadingPort:{id:123,name:'BUSAN',sourceName:'MOBILE'}}}),/Select a PLUS location/)
  const short={...schema,master:[...schema.master,{name:'fFinalDest',kind:'text',maxLength:25}]}
  const next=applyMblImport(document(),short,{fields:{fFinalDest:'ONTARIO CALIFORNIA'},locations:{fFinalDest:{id:456,sourceName:'ONTARIO CALIFORNIA',name:'ONTARIO INLAND TERMINAL CALIFORNIA',code:'USONT'}}})
  assert.equal(next.master.fields.fFcode,456);assert.equal(next.master.fields.fFinalDest,'USONT');assert.equal(next.master.fields.fDisCharge,undefined)
@@ -145,4 +165,24 @@ test('selected loading, discharge and delivery values require a matching PLUS ma
   assert.equal(needsMblLocationMapping(name,'',null),false)
  }
  assert.equal(needsMblLocationMapping('fVessel','HMM NURI',null),false)
+})
+
+test('missing mother voyage does not inherit an ISF feeder voyage',()=>{
+ const master={name:'master.pdf',kind:'master',data:{documentKind:'master',shipments:[{fields:{fMblno:'M1',fVessel:'MOTHER',fVoyage:null},vesselLegs:[{name:'FEEDER',voyage:'001'},{name:'MOTHER',voyage:null}]}]}}
+ const isf={name:'isf.xls',data:{documentKind:'isf',shipments:[{fields:{fMblno:'M1',fVessel:'FEEDER',fVoyage:'001'}}]}}
+ for(const order of [[master,isf],[isf,master]]){
+  const [group]=groupMblExtractions(order)
+  assert.equal(group.values.fVessel[0].value,'MOTHER')
+  assert.equal(group.values.fVoyage,undefined)
+ }
+})
+
+test('CY and CFS autocomplete selections save IDs without source mappings and allow explicit clearing',()=>{
+ const old=document();old.master.fields.fCylocation=12;old.master.fields.fCfslocation=13
+ const next=applyMblImport(old,schema,{fields:{},terminalCompanies:{fCylocation:{id:42,name:'CY TERMINAL'},fCfslocation:null,fAgent:{id:999,name:'IGNORED'}}})
+ assert.equal(next.master.fields.fCylocation,42);assert.equal(next.master.fields.fCfslocation,0)
+ assert.equal(next.companies[42],'CY TERMINAL');assert.equal(next.master.fields.fAgent,5)
+ assert.equal(old.master.fields.fCylocation,12)
+ assert.equal(applyMblImport(old,schema,{fields:{}}).master.fields.fCfslocation,13)
+ assert.throws(()=>applyMblImport(old,schema,{fields:{},terminalCompanies:{fCylocation:{id:0,name:'Typed only'}}}),/suggestions/)
 })

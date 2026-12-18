@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {groupHouseSources,unassignedHouseSources,applyReviewedHouses,initialHouseParties,changeHouseParty} from '../src/oceanHblImport.js'
+import {groupHouseSources,unassignedHouseSources,applyReviewedHouses,initialHouseParties,changeHouseParty,selectHouseCompany,fitBrokerAddress,houseBrokerBlock,houseNotifyBlock} from '../src/oceanHblImport.js'
 import {groupMblExtractions} from '../src/oceanMblImport.js'
 const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCommodity',kind:'text',maxLength:100},{name:'fCustomer',kind:'company'},{name:'fShipper',kind:'company',companion:'fSname',companionMaxLength:50}],container:[{name:'fContainerNo'}],allocation:[{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCbm',kind:'number'}]}
 const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
@@ -30,6 +30,18 @@ test('Customs and FDA review values apply only to their own house and reject inv
  first.fields.fFdahold=''
  assert.equal(applyReviewedHouses(doc(),customsSchema,[first]).houses[0].fields.fFdahold,'')
 })
+test('selecting a PLUS broker fills the HBL contact block when details are blank',()=>{
+ const broker = {id:23, name:'BROKER', address:' 50 Main St ', city:'Torrance', state:'CA', postalCode:'90501', country:'US', phone:'310-555-0180', fax:'310-555-0181'}
+ const brokerSchema = {...schema, house:[...schema.house, {name:'fBroker',kind:'company',companion:'fBname',companionMaxLength:100}]}
+ const block = houseBrokerBlock(broker, '', '')
+ const draft = changeHouseParty(review('HOUSE', 10), 'brokerName', block)
+ const saved = applyReviewedHouses(doc(), brokerSchema, [draft]).houses[0].fields
+ assert.equal(saved.fBname, 'BROKER\n50 Main St\nTorrance, CA 90501\nUS\nTEL: 310-555-0180\nFAX: 310-555-0181')
+ assert.equal(saved.fBroker, 0)
+ assert.equal(houseBrokerBlock(broker, '', 'Printed address'), 'BROKER\nPrinted address')
+ assert.equal(houseBrokerBlock({name:'BROKER',fax:broker.fax}, '', ''), 'BROKER\nFAX: 310-555-0181')
+ assert.equal(houseBrokerBlock(null, 'Manual Broker', ''), 'Manual Broker')
+})
 
 test('HBL contact blocks save with line breaks while company matching uses only the first line',()=>{
  const partySchema={...schema,house:[...schema.house.map(field=>field.name==='fShipper'?{...field,companionMaxLength:250}:field),
@@ -56,7 +68,7 @@ test('HBL contact blocks save with line breaks while company matching uses only 
   parties.notifyName[0].value,parties.brokerName[0].value,
  ])
  const longBroker=changeHouseParty(reviewed,'brokerName','BROKER\n'+'X'.repeat(100))
- assert.throws(()=>applyReviewedHouses(doc(),partySchema,[longBroker]),/broker contact block exceeds 100 characters/i)
+ assert.equal(applyReviewedHouses(doc(),partySchema,[longBroker]).houses[0].fields.fBname,'BROKER\n'+'X'.repeat(93))
 })
 
 test('house B/L values win over attached ISF values and ISF fills omissions',()=>{
@@ -123,7 +135,7 @@ test('prefills all four house party names and keeps them separate from PLUS comp
  const notify=changeHouseParty(draft,'notifyName','PLUS NOTIFY')
  notify.companies.notify={id:24,name:'PLUS NOTIFY',sourceName:'PLUS NOTIFY'}
  const notifyFields=applyReviewedHouses(doc(),partySchema,[notify]).houses[0].fields
- assert.deepEqual([notifyFields.fNotify,notifyFields.fNname],[0,'PLUS NOTIFY'])
+ assert.deepEqual([notifyFields.fNotify,notifyFields.fNname],[24,'PLUS NOTIFY'])
  const longBroker='X'.repeat(51)
  draft.partyNames.brokerName=longBroker
  assert.throws(()=>applyReviewedHouses(doc(),partySchema,[draft]),/broker name exceeds 50 characters/i)
@@ -157,9 +169,18 @@ test('existing houses and excess allocations reject; missing containers are adde
  const next=applyReviewedHouses(original,schema,[missing]);assert.equal(original.containers.length,1);assert.equal(next.containers.length,2);assert.equal(next.houses[1].containers[0].containerKey,next.containers[1].key)
  const excess=review('H3',18);excess.containers[0].fPkgs=19;assert.throws(()=>applyReviewedHouses(original,schema,[excess]),/exceeds the house total/)
 })
+test('blank party names cannot apply stale mappings and allow manual entry',()=>{
+ const item=review('H1',18)
+ item.partyNames={shipperName:'   ',customerName:''}
+ item.companies={shipper:{id:10,sourceName:'   '},customer:{id:11,sourceName:''}}
+ const next=applyReviewedHouses(doc(),schema,[item])
+ assert.deepEqual(next.companies,{})
+ const edited=changeHouseParty(item,'shipperName','New shipper')
+ assert.equal(applyReviewedHouses(doc(),schema,[edited]).houses[0].fields.fSname,'New shipper')
+})
 test('customer mapping must match its source; excluded houses do not alter the document',()=>{
  const original=doc(),item=review('H1',18);item.partyNames.customerName='BUYER';assert.throws(()=>applyReviewedHouses(original,schema,[item]),/PLUS customer/)
- item.companies.customer={id:123,name:'PLUS BUYER',sourceName:'OTHER'};assert.throws(()=>applyReviewedHouses(original,schema,[item]),/map the current customer/)
+ item.companies.customer={id:123,name:'PLUS BUYER',sourceName:'OTHER'};assert.throws(()=>applyReviewedHouses(original,schema,[item]),/select a PLUS company for the current customer/)
  item.companies.customer.sourceName='BUYER';const next=applyReviewedHouses(original,schema,[item]);assert.equal(next.houses[0].fields.fCustomer,123);assert.equal(next.companies[123],'PLUS BUYER');item.include=false;assert.equal(applyReviewedHouses(original,schema,[item]).houses.length,0)
 })
 
@@ -174,6 +195,17 @@ test('customer defaults to consignee, keeps explicit customer and supports opera
  item=changeHouseParty(item,'customerName','SEPARATE');item=changeHouseParty(item,'consigneeName','NEXT');assert.equal(item.partyNames.customerName,'SEPARATE');assert.equal(item.customerFromConsignee,false)
 })
 
+test('an edited customer saves independently of the suggested consignee',()=>{
+ const item={...review('H1',18),...initialHouseParties({consigneeName:[{value:'RECEIVER'}]}),
+  companies:{consignee:{id:12,name:'RECEIVER',sourceName:'RECEIVER'}}}
+ const edited=changeHouseParty(item,'customerName','BUYER')
+ edited.companies.customer={id:34,name:'BUYER',sourceName:'BUYER'}
+ const saved=applyReviewedHouses(doc(),schema,[edited]).houses[0].fields
+ assert.equal(saved.fCustomer,34)
+ assert.equal(saved.fConsignee,12)
+ assert.equal(edited.partyNames.consigneeName,'RECEIVER')
+})
+
 test('multiline house B/L body survives grouping and applying without flattening goods or marks',()=>{
  const fields={fHblno:'H1',fMark:'ECOPLASTIC\nMARK TWO',fMarkPkg:'C/T : 18 PKG',fDescription:"SHIPPER'S LOAD & COUNT & SEALED.\nSAID TO CONTAIN:\nPARTS AND ACCESSORIES OF THE MOTOR VEHICLES.\nGARNISH FENDER SIDE, RH\nCOVER ASSY-CONSOLE UPR."}
  const grouped=groupHouseSources([{name:'house.pdf',house:{fields,parties:{},containers:[],warnings:[]}}])[0]
@@ -181,4 +213,84 @@ test('multiline house B/L body survives grouping and applying without flattening
  const bodySchema={...schema,house:[...schema.house,...['fMark','fMarkPkg','fDescription'].map(name=>({name,kind:'textarea',maxLength:800}))]}
  const next=applyReviewedHouses(doc(),bodySchema,[{include:true,fields,partyNames:{},companies:{},containers:[]}])
  for(const name of ['fMark','fMarkPkg','fDescription'])assert.equal(next.houses[0].fields[name],fields[name])
+})
+
+test('recognized MBL and HBL outrank inferred bills for the same shipment in either order',()=>{
+ const source=(kind,documentKind,label)=>({kind,name:label+'.pdf',data:{documentKind,shipments:[{
+  fields:{fMblno:'M1',fVessel:label},carrierName:label,
+  containers:[{fContainerNo:'C1',fSealNo:label},...(!documentKind?[{fContainerNo:'C2'}]:[])],
+  houses:[{fields:{fHblno:'H1',fCommodity:label},parties:{notifyName:label},containers:[{containerNumber:'C1',fPkgs:label==='HBL'?0:50}]}]
+ }]}})
+ const docs=[source('master',undefined,'other master'),source('house',undefined,'other house'),source('master','master','MBL'),source('house','house','HBL')]
+ for(const order of [docs,[...docs].reverse()]){
+  const [m]=groupMblExtractions(order)
+  assert.deepEqual(m.values.fVessel.map(o=>o.value),['MBL'])
+  assert.deepEqual(m.values.carrierName.map(o=>o.value),['MBL'])
+  assert.deepEqual(m.containers.map(c=>c.key),['C1'])
+  assert.deepEqual(m.containers[0].values.fSealNo.map(o=>o.value),['MBL'])
+  const [h]=m.houses
+  assert.deepEqual(h.values.fCommodity.map(o=>o.value),['HBL'])
+  assert.deepEqual(h.parties.notifyName.map(o=>o.value),['HBL'])
+  assert.deepEqual(h.containers[0].values.fPkgs.map(o=>o.value),[0])
+ }
+})
+
+test('House B/L wins over master and ISF in either order, with or without a printed master number',()=>{
+ const master={name:'carrier.pdf',kind:'master',data:{documentKind:'master',shipments:[{fields:{fMblno:'M1'},houses:[{
+  fields:{fHblno:'H1',fCommodity:'MASTER',fPkgs:90,fKgs:400},parties:{shipperName:'MASTER PARTY'},
+  containers:[{containerNumber:'C1',fPkgs:90,fKgs:400},{containerNumber:'C2'}]
+ }]}]}}
+ const house={fields:{fHblno:'H1',fCommodity:'HOUSE',fPkgs:0},parties:{shipperName:'HOUSE PARTY'},containers:[{containerNumber:'C1',fPkgs:0}]}
+ const filing={name:'ISF.xls',kind:'house',data:{unassignedHouses:[{fields:{fHblno:'H1',fCommodity:'ISF',fKgs:300,fIsfno:'ISF1'}}]}}
+ for(const documentKind of ['house','unknown',undefined])for(const linked of [true,false]){
+  const bill={name:'CHK.pdf',kind:'house',data:{documentKind,...(linked?{shipments:[{fields:{fMblno:'M1'},houses:[house]}]}:{unassignedHouses:[house]})}}
+  const results=[master,bill,filing]
+  const sources=[...groupMblExtractions(results)[0].houseSources,...unassignedHouseSources(results)]
+  for(const order of [sources,[...sources].reverse()]){
+   const [group]=groupHouseSources(order)
+   assert.deepEqual(group.values.fCommodity,[{source:'CHK.pdf',value:'HOUSE'}])
+   assert.deepEqual(group.values.fPkgs.map(x=>x.value),[0])
+   assert.deepEqual(group.parties.shipperName.map(x=>x.value),['HOUSE PARTY'])
+   assert.deepEqual(group.containers.map(x=>x.number),['C1'])
+   assert.deepEqual(group.containers[0].values.fPkgs.map(x=>x.value),[0])
+   assert.equal(group.containers[0].values.fKgs[0].value,400)
+   assert.equal(group.values.fIsfno[0].value,'ISF1')
+  }
+ }
+})
+
+test('notify selection replaces old details and saves separate phone and fax lines without mapping',()=>{
+ const company={name:'NEW',address:'10 Main',city:'Gardena',state:'CA',postalCode:'90248',country:'US',phone:'123',fax:'456'}
+ const block=houseNotifyBlock(company,'','Previous street\nFAX: 999')
+ const draft=changeHouseParty(review('HOUSE',10),'notifyName',block)
+ const fields=applyReviewedHouses(doc(),{...schema,house:[...schema.house,{name:'fNotify',kind:'company',companion:'fNname',companionMaxLength:250}]},[draft]).houses[0].fields
+ assert.equal(fields.fNname,'NEW\n10 Main\nGardena, CA 90248\nUS\nTEL: 123\nFAX: 456')
+ assert.equal(fields.fNotify,0)
+ assert.equal(houseNotifyBlock({name:'OTHER'},'','Old phone'),'OTHER')
+ assert.equal(houseNotifyBlock(null,'Typing','Original'),'Typing\nOriginal')
+})
+
+test('only broker address lines are shortened to fit 100 characters',()=>{
+ const contact='\nTEL: 310-555-0180\nFAX: 310-555-0181'
+ const block='BROKER\n'+'A'.repeat(110)+'\nGardena, CA'+contact
+ const saved=fitBrokerAddress(block)
+ assert.equal(saved,'BROKER\n'+'A'.repeat(100-7-contact.length)+contact)
+ assert.equal(fitBrokerAddress(saved),saved)
+ assert.equal(fitBrokerAddress('B'.repeat(100)+'\nAddress'+contact),'B'.repeat(100)+contact)
+ assert.equal(fitBrokerAddress('BROKER\n'+'X'.repeat(94)),'BROKER\n'+'X'.repeat(93))
+})
+
+test('notify uses its own company ID and preserves the source name for both mapping choices',()=>{
+ const partySchema={...schema,house:[...schema.house,{name:'fNotify',kind:'company',companion:'fNname',companionMaxLength:250}]}
+ const draft=changeHouseParty(review('HOUSE',10),'notifyName','PRINTED\nOld address')
+ const company={sourceName:'PRINTED',id:24,name:'OTHER',address:'New address',phone:'123',fax:'456'}
+ assert.equal(selectHouseCompany(draft,'notify',company).partyNames.notifyName,'PRINTED\nOld address')
+ for(const once of [true,false]){
+  const chosen=selectHouseCompany(draft,'notify',{...company,once})
+  const fields=applyReviewedHouses(doc(),partySchema,[chosen]).houses[0].fields
+  assert.equal(fields.fNotify,24)
+  assert.equal(fields.fNname,'PRINTED\nNew address\nTEL: 123\nFAX: 456')
+  assert.equal(chosen.companies.consignee,draft.companies.consignee)
+  assert.equal(chosen.companies.customer,draft.companies.customer)
+ }
 })

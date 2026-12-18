@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { PortalIcon } from './PortalNav'
 
+const SharedContainerInvoiceTemplate = lazy(() => import('../SharedContainerInvoiceTemplate'))
 const OceanInbound = lazy(() => import('../OceanInbound'))
 const RateManagement = lazy(() => import('../RateManagement'))
 const BillingAssistantReview = lazy(() => import('../BillingAssistantReview'))
@@ -93,6 +94,7 @@ function Side({ location, navigate, EditWrapper }) {
         <Route path="/crdr-templates/create" element={<CreateCrdrTemplate />} />
         <Route path="/crdr-templates/edit/:id" element={<EditCrdrTemplate />} />
         <Route path="/templates" element={<ListInvoiceTemplate />} />
+        <Route path="/templates/shared-container" element={<SharedContainerInvoiceTemplate />} />
         <Route path="/templates/create" element={
           <CreateInvoiceTemplate onSave={(tpl) => {
             console.log('Saved template', tpl)

@@ -50,10 +50,6 @@
   gap: .5rem;
 }
 
-.ap-batch-review-launch{display:flex;justify-content:flex-end;margin:12px 0}
-.ap-batch-page .panel-heading .btn svg{width:16px;height:16px;flex-shrink:0}
-.ap-batch-page .panel-heading>.ap-batch-row-actions .btn{display:inline-flex;align-items:center;gap:8px}
-
 
 .portal .workspace-content .ap-batch-page .btn.batch-icon-action,
 .ap-batch-page .btn.batch-icon-action {
@@ -61,3 +57,32 @@
   width: 34px; height: 34px; min-width: 34px; min-height: 34px; padding: 8px;
   flex: 0 0 34px;
 }
+
+.ap-batch-page .ap-queue-heading > div { flex: 1 1 20rem; }
+.ap-batch-page .ap-queue-heading .ap-queue-action {
+  display: inline-flex;
+  gap: .55rem;
+  align-items: center;
+  white-space: nowrap;
+  margin-inline-start: auto;
+}
+.ap-queue-action svg { width: 18px; height: 18px; }
+.portal .workspace-content[data-billing] .ap-batch-table[data-compact="true"] {
+  min-width: 0;
+  table-layout: fixed;
+}
+.ap-batch-table[data-compact="true"] th:nth-child(2) { width: min(35%, 13rem); }
+.ap-batch-table[data-compact="true"] th:last-child { width: 6rem; }
+.ap-batch-table[data-compact="true"] td:first-child { font-weight: 500; }
+.ap-batch-table [data-status] {
+  display: inline-block;
+  border-radius: 1rem;
+  padding: .24rem .65rem;
+  background: #edf1ef;
+  color: #455951;
+  font-size: .8rem;
+}
+.ap-batch-table [data-status="processing"] { background: #e6f0fa; color: #205885; }
+.ap-batch-table [data-status="ready"], .ap-batch-table [data-status="saved"] { background: #def1e7; color: #155e46; }
+.ap-batch-table [data-status="pending"] { background: #fff0d6; color: #874900; }
+.ap-batch-table :is([data-status="rejected"],[data-status="failed"],[data-status="unconfirmed"]) { background: #fce5de; color: #982f1d; }

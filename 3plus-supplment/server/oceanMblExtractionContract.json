@@ -22,6 +22,7 @@
           "additionalProperties": false,
           "required": [
             "fields",
+            "vesselLegs",
             "shipperName",
             "carrierName",
             "containers",
@@ -29,6 +30,19 @@
             "houses"
           ],
           "properties": {
+            "vesselLegs": {
+              "type": "array",
+              "description": "For a carrier master B/L, list all actual vessels for this shipment in printed order, including feeder and connecting vessels. The LAST listed vessel is the mother vessel and wins for fVessel and fVoyage. Pair each name only with its own voyage, null if missing. Ignore repeated page headers and unrelated vessel mentions. Return [] for other sources or no vessels.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "voyage"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "voyage": { "type": ["string", "null"] }
+                }
+              }
+            },
             "fields": {
               "type": "object",
               "additionalProperties": false,

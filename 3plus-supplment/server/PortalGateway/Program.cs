@@ -170,6 +170,7 @@ foreach (var path in new[] { "/api/ocean-inbound/company-mappings", "/api/ocean-
     "/api/ocean-inbound/shipments/{id:int}" })
     app.MapGet(path, (HttpContext context, IHttpClientFactory clients) => ProxyBilling(context, clients, apBackend)).RequireAuthorization();
 app.MapGet("/api/ocean-inbound/shipments", ProxyWithPlusOperator).RequireAuthorization();
+app.MapGet("/api/ocean-inbound/container-allocation", ProxyWithPlusOperator).RequireAuthorization();
 app.MapPost("/api/ocean-inbound/shipments", ProxyWithPlusOperator).RequireAuthorization();
 app.MapPut("/api/ocean-inbound/shipments/{id:int}", ProxyWithPlusOperator).RequireAuthorization();
 app.MapPost("/api/ocean-inbound/shipments/schedule", ProxyWithPlusOperator).RequireAuthorization();

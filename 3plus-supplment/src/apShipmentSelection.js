@@ -32,12 +32,14 @@ export function getApShipmentOptions(payload, air) {
   return [...houses.map(describe), describe(null)].filter(Boolean)
 }
 
-export function chooseApSearchShipment(options, previousId) {
+export function chooseApSearchShipment(options, previousId, extracted) {
   const previous = options.find((option) => option.id === previousId)
   if (previous) return previous
   const isHouse = ({ details }) => Boolean(normalizeShipmentBill(details?.houseBl))
   const searchedHouses = options.filter((option) => option.searchMatch && isHouse(option))
+  const extractedHouse = extracted?.hblNumber && matchApBatchBill(options, extracted).shipment
   return (searchedHouses.length === 1 ? searchedHouses[0] : null)
+    ?? (extractedHouse && isHouse(extractedHouse) ? extractedHouse : null)
     ?? options.find(isHouse)
     ?? options.find(({ details }) => normalizeShipmentBill(details?.masterBl))
     ?? null

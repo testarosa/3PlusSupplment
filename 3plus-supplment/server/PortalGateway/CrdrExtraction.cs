@@ -7,6 +7,7 @@ static class CrdrExtraction
 {
     private const int MaxBytes = 10 * 1024 * 1024;
     private static readonly SemaphoreSlim ActiveRequests = new(5);
+    private static readonly SemaphoreSlim OceanRequests = new(10, 10);
     private static readonly Dictionary<string, byte[]> Signatures = new(StringComparer.OrdinalIgnoreCase)
     {
         ["application/pdf"] = "%PDF-"u8.ToArray(),
@@ -30,6 +31,9 @@ static class CrdrExtraction
         using var contract = JsonDocument.Parse(contractStream);
         var instructions = contract.RootElement.GetProperty("instructions").GetString();
         var schema = contract.RootElement.GetProperty("schema").Clone();
+        var ocean = schemaName == "ocean_master_bill";
+        var houseSchema = ocean ? OceanMblExtraction.HouseSchema(schema) : schema;
+        var slots = ocean ? OceanRequests : ActiveRequests;
         var oceanEffort = schemaName == "ocean_master_bill" ? OceanMblExtraction.ReasoningEffort(app.Configuration["AzureExtraction:OceanReasoningEffort"]) : null;
         var key = app.Configuration["AzureExtraction:ApiKey"]?.Trim();
         var deployment = app.Configuration["AzureExtraction:Deployment"]?.Trim();
@@ -43,14 +47,17 @@ static class CrdrExtraction
             var request = context.Request;
             var documentType = request.Query["documentType"].ToString();
             if (schemaName == "ocean_master_bill" && documentType is not ("" or "master" or "house")) return Error(400, "Choose master or house document type.");
-            var extractionInstructions = schemaName == "ocean_master_bill" ? OceanMblExtraction.Instructions(instructions ?? "", documentType) : instructions;
             var mime = request.ContentType?.ToLowerInvariant() ?? "";
             var legacyWorkbook = schemaName == "ocean_master_bill" && mime == "application/vnd.ms-excel";
             var workbook = legacyWorkbook || schemaName == "ocean_master_bill" && mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             var signature = workbook ? "PK"u8.ToArray() : Signatures.GetValueOrDefault(mime);
             if (signature is null) return Error(415, "Choose a supported PDF, PNG, JPEG" + (schemaName == "ocean_master_bill" ? ", XLS, or XLSX file." : " file."));
             if (request.ContentLength > MaxBytes) return Error(413, "The file must be 10 MB or smaller.");
-            if (!ActiveRequests.Wait(0)) return Error(429, "Extraction is busy. Try again shortly.");
+            var houseOnly = ocean && documentType == "house";
+            var extractionInstructions = ocean && (houseOnly || !workbook)
+                ? OceanMblExtraction.Instructions(instructions ?? "", documentType) : instructions;
+            if (!await slots.WaitAsync(ocean ? 15000 : 0, context.RequestAborted))
+                return Error(429, "Extraction is busy. Try again shortly.");
 
             try
             {
@@ -74,38 +81,108 @@ static class CrdrExtraction
                 else if (!file.GetBuffer().AsSpan(0, (int)file.Length).StartsWith(signature))
                     return Error(415, "The file content does not match its type.");
 
-                var dataUrl = $"data:{mime};base64,{Convert.ToBase64String(file.GetBuffer(), 0, (int)file.Length)}";
-                object document = workbook ? new { type = "input_text", text = OceanMblExtraction.Workbook(file, legacyWorkbook) } : mime == "application/pdf"
+                var pdf = ocean && mime == "application/pdf" && documentType is "master" or "house"
+                    ? BillPdf.Prepare(file, houseOnly) : null;
+                var dataUrl = workbook ? null : $"data:{mime};base64,{Convert.ToBase64String(file.GetBuffer(), 0, (int)file.Length)}";
+                var layout = workbook ? new IsfLayout() : null;
+                var workbookText = workbook ? OceanMblExtraction.Workbook(file, legacyWorkbook, layout) : null;
+                object document = workbook ? new { type = "input_text", text = workbookText } : mime == "application/pdf"
                     ? new { type = "input_file", filename = schemaName + ".pdf", file_data = dataUrl }
                     : new { type = "input_image", image_url = dataUrl, detail = "high" };
                 documentTime.Stop();
-                using var azureRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimEnd('/') + "/openai/v1/responses");
-                azureRequest.Headers.Add("api-key", key!);
-                azureRequest.Content = JsonContent.Create(new
+                var isfTiming = "";
+                var scope = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (layout is { Eligible: true } && !string.IsNullOrEmpty(scope))
                 {
-                    model = deployment, store = false, instructions = extractionInstructions,
-                    input = new[] { new { role = "user", content = new[] { document } } },
-                    text = new { format = new { type = "json_schema", name = schemaName, strict = true, schema } },
-                    max_output_tokens = schemaName == "ocean_master_bill" ? 24000 : 5000,
-                    reasoning = oceanEffort is null ? null : new { effort = oceanEffort }
-                }, options: new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
-
+                    var scopeKey = documentType + "/" + scope;
+                    var fast = layout.TryDraft(scopeKey, houseOnly);
+                    var mode = "layout";
+                    var timing = System.Diagnostics.Stopwatch.StartNew();
+                    var outcome = "invalid-layout";
+                    if (fast == null)
+                    {
+                        mode = "hybrid";
+                        using var probe = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimEnd('/') + "/openai/v1/responses");
+                        probe.Headers.Add("api-key", key!);
+                        probe.Content = JsonContent.Create(new
+                        {
+                            model = deployment, store = false, instructions = IsfLayout.Instructions,
+                            input = layout.Prompt,
+                            text = new { format = new { type = "json_schema", name = "isf_layout", strict = true, schema = IsfLayout.Schema } },
+                            max_output_tokens = 1800,
+                            reasoning = oceanEffort is null ? null : new { effort = oceanEffort }
+                        }, options: new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+                        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                        try
+                        {
+                            using var reply = await clients.CreateClient("azure-extraction").SendAsync(probe, timeout.Token);
+                            if (reply.StatusCode == HttpStatusCode.TooManyRequests) return Error(429, "3Plus AI is busy. Try again shortly.");
+                            if (!reply.IsSuccessStatusCode) outcome = "http-" + (int)reply.StatusCode;
+                            else
+                            {
+                                var plan = OutputText(await reply.Content.ReadFromJsonAsync<AzureResult>(cancellationToken: timeout.Token));
+                                if (plan != null) fast = layout.TryDraft(scopeKey, houseOnly, plan);
+                                else outcome = "incomplete";
+                            }
+                        }
+                        catch (Exception ex) when (!context.RequestAborted.IsCancellationRequested &&
+                            ex is OperationCanceledException or JsonException or HttpRequestException) { outcome = timeout.IsCancellationRequested ? "timeout" : "request-error"; }
+                    }
+                    if (fast != null)
+                    {
+                        context.Response.Headers["X-Isf-Mode"] = mode;
+                        context.Response.Headers["Server-Timing"] = FormattableString.Invariant($"document;dur={documentTime.Elapsed.TotalMilliseconds:F1}, {mode};dur={timing.Elapsed.TotalMilliseconds:F1}");
+                        return Results.Ok(fast);
+                    }
+                    isfTiming = FormattableString.Invariant($"isf-{outcome};dur={timing.Elapsed.TotalMilliseconds:F1}, ");
+                    app.Logger.LogInformation("ISF layout fallback {Outcome} after {ElapsedMs} ms", outcome, timing.ElapsedMilliseconds);
+                }
+                if (workbook) context.Response.Headers["X-Isf-Mode"] = "full";
                 var aiTime = System.Diagnostics.Stopwatch.StartNew();
-                using var response = await clients.CreateClient("azure-extraction").SendAsync(azureRequest, context.RequestAborted);
-                if (response.StatusCode == HttpStatusCode.TooManyRequests) return Error(429, "3Plus AI is busy. Try again shortly.");
-                if (!response.IsSuccessStatusCode) return Error(502, "3Plus AI could not process the document. Try again or enter charges manually.");
-                var result = await response.Content.ReadFromJsonAsync<AzureResult>(cancellationToken: context.RequestAborted);
-                var output = result?.Status == "completed" ? result.Output?
-                    .Where(item => item.Type == "message").SelectMany(item => item.Content ?? [])
-                    .FirstOrDefault(part => part.Type == "output_text")?.Text : null;
-                if (string.IsNullOrWhiteSpace(output)) return Error(422, "3Plus AI did not return a complete extraction.");
+                var validationTime = new System.Diagnostics.Stopwatch();
+                object? draft;
+                while (true)
+                {
+                    var contractSchema = houseOnly ? houseSchema : schema;
+                    object content = pdf == null ? document : new { type = "input_text", text = pdf.Text };
+                    using var azureRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.TrimEnd('/') + "/openai/v1/responses");
+                    azureRequest.Headers.Add("api-key", key!);
+                    azureRequest.Content = JsonContent.Create(new
+                    {
+                        model = deployment, store = false, instructions = pdf == null ? extractionInstructions : pdf.Instructions(),
+                        input = new[] { new { role = "user", content = new[] { content } } },
+                        text = new { format = new { type = "json_schema", name = houseOnly ? "ocean_house_bill" : schemaName, strict = true, schema = pdf?.Reduce(contractSchema) ?? contractSchema } },
+                        max_output_tokens = schemaName == "ocean_master_bill" ? 24000 : 5000,
+                        reasoning = oceanEffort is null ? null : new { effort = oceanEffort }
+                    }, options: new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 
-                aiTime.Stop();
-                var validationTime = System.Diagnostics.Stopwatch.StartNew();
-                var draft = readDraft(output);
-                validationTime.Stop();
+                    using var response = await clients.CreateClient("azure-extraction").SendAsync(azureRequest, context.RequestAborted);
+                    if (response.StatusCode == HttpStatusCode.TooManyRequests) return Error(429, "3Plus AI is busy. Try again shortly.");
+                    if (response.StatusCode == HttpStatusCode.BadRequest && pdf != null)
+                    {
+                        app.Logger.LogWarning("Ocean PDF {Role} fallback: AI request rejected",documentType);
+                        pdf = null;
+                        continue;
+                    }
+                    if (!response.IsSuccessStatusCode) return Error(502, "3Plus AI could not process the document. Try again or enter charges manually.");
+                    var result = await response.Content.ReadFromJsonAsync<AzureResult>(cancellationToken: context.RequestAborted);
+                    var output = OutputText(result);
+                    if (string.IsNullOrWhiteSpace(output) && pdf == null) return Error(422, "3Plus AI did not return a complete extraction.");
+
+                    aiTime.Stop();
+                    validationTime.Start();
+                    draft = pdf != null ? pdf.Restore(output ?? "") : houseOnly ? OceanMblExtraction.ReadHouse(output!) : readDraft(output!);
+                    validationTime.Stop();
+                    if (pdf == null || draft != null) break;
+                    app.Logger.LogInformation("Ocean PDF {Role} fallback after {ElapsedMs} ms: {Status}",documentType,aiTime.ElapsedMilliseconds,result?.Status);
+                    pdf = null;
+                    aiTime.Start();
+                }
+                if (ocean && mime == "application/pdf")
+                    context.Response.Headers["X-Bill-Pdf"] = pdf == null ? "full" : "hybrid";
                 if (schemaName == "ocean_master_bill")
-                    context.Response.Headers["Server-Timing"] = FormattableString.Invariant($"document;dur={documentTime.Elapsed.TotalMilliseconds:F1}, ai;dur={aiTime.Elapsed.TotalMilliseconds:F1}, validate;dur={validationTime.Elapsed.TotalMilliseconds:F1}");
+                    context.Response.Headers["Server-Timing"] = FormattableString.Invariant($"document;dur={documentTime.Elapsed.TotalMilliseconds:F1}, {isfTiming}ai;dur={aiTime.Elapsed.TotalMilliseconds:F1}, validate;dur={validationTime.Elapsed.TotalMilliseconds:F1}");
                 if (draft is Draft note && note.PrintedNetAmount is decimal printed && note.Lines is not null &&
                     decimal.Round(note.Lines.Sum(line => line!.Debit!.Value - line.Credit!.Value), 2) != decimal.Round(printed, 2))
                 {
@@ -135,7 +212,7 @@ static class CrdrExtraction
             {
                 return Error(422, "The workbook could not be read safely. Use an unencrypted XLS or XLSX workbook with fewer than 500 KB of cell text.");
             }
-            finally { ActiveRequests.Release(); }
+            finally { slots.Release(); }
         }).RequireAuthorization().RequireRateLimiting(schemaName == "ocean_master_bill" ? "mbl-extraction" : "extraction");
     }
 
@@ -185,6 +262,10 @@ static class CrdrExtraction
     private sealed record PageGroup(int[]? Pages);
 
     private static IResult Error(int statusCode, string message) => Results.Json(new { message }, statusCode: statusCode);
+
+    private static string? OutputText(AzureResult? result) => result?.Status == "completed" ? result.Output?
+        .Where(item => item.Type == "message").SelectMany(item => item.Content ?? [])
+        .FirstOrDefault(part => part.Type == "output_text")?.Text : null;
 
     private sealed record AzureResult(string? Status, AzureItem[]? Output);
     private sealed record AzureItem(string? Type, AzurePart[]? Content);

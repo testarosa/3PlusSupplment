@@ -245,6 +245,7 @@ function ListInvoiceTemplate({ templates: initialTemplates }) {
   return (
     <div className="templates-shell crdr-template-workspace invoice-template-workspace">
       <CrdrTemplateHeading title="Invoice templates" subtitle="Reusable invoice charges for your customers.">
+        <button type="button" className="btn outline" onClick={()=>nav('/templates/shared-container')}>Shared-container template</button>
         <button type="button" className="btn primary template-icon-action" title="New template" aria-label="New template" onClick={handleCreate}><CrdrTemplateActionIcon name="add" /></button>
       </CrdrTemplateHeading>
 

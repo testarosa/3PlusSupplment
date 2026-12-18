@@ -6,6 +6,7 @@
     <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.10" />
     <PackageReference Include="ExcelDataReader" Version="3.9.0" />
     <EmbeddedResource Include="../oceanMblExtractionContract.json" LogicalName="OceanMblExtractionContract" />
     <EmbeddedResource Include="../crdrReconciliationContract.json" LogicalName="CrdrReconciliationContract" />

@@ -1,6 +1,5 @@
 import ActionIcon from './components/CrdrTemplateActionIcon'
 import ApVendorMappingDialog from './components/ApVendorMappingDialog'
-import ApBatchProgress from './components/ApBatchProgress'
 import { useApVendorMappingPrompt } from './useApVendorMappingPrompt'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,15 +9,15 @@ import { findApShipmentOptions } from './api/apShipments'
 import { apBatchLimit, extractApBatchInvoices, hasApBatchDuplicate, saveApBatchInvoices } from './apBatch'
 import { checkApBatchCharges, prepareMappedApBatchExtraction } from './apBatchReadiness'
 import { createApInvoicePayload } from './apInvoiceFormData'
-import { getApInvoiceTotals } from './apInvoiceDrafts'
 import { getApShipmentSource } from './apShipmentSelection'
-import { apBatchReviewNavigation } from './apBatchReview'
 import { isZipFile } from './billingDocumentFiles'
 import { ApInvoiceForm } from './CreateApInvoice'
 import DocumentDropzone from './components/DocumentDropzone'
 import './CreateApBatch.css'
+import ExtractionProgress from './components/ExtractionProgress'
 
 const statusLabels = {
+  queued: 'Extract', processing: 'Extracting…', failed: 'Extraction failed',
   pending: 'Needs review', ready: 'Ready', saving: 'Saving...', saved: 'Saved',
   rejected: 'Rejected', unconfirmed: 'Check PLUS',
 }
@@ -34,6 +33,10 @@ function applyPreparation(rows, id, preparation, extra = {}) {
   })
 }
 
+function needsExtraction(row) {
+  return apExtractionEnabled && row.file && row.status === 'pending' && !row.extraction?.draft && !row.review
+}
+
 function makeRow(file) {
   return { id: crypto.randomUUID(), file, status: 'pending' }
 }
@@ -42,7 +45,6 @@ export default function CreateApBatch() {
   const { prompt: mappingPrompt, requestMapping } = useApVendorMappingPrompt()
   const [rows, setRows] = useState([])
   const [activeId, setActiveId] = useState(null)
-  const [reviewQueue, setReviewQueue] = useState([])
   const [saving, setSaving] = useState(false)
   const [unpacking, setUnpacking] = useState(false)
   const [extractionProgress, setExtractionProgress] = useState(null)
@@ -56,13 +58,17 @@ export default function CreateApBatch() {
   const extracting = extractionProgress?.phase === 'extracting' || extractionProgress?.phase === 'waiting'
   const busy = saving || unpacking || extracting || checkingBill
   const active = rows.find((row) => row.id === activeId)
-  const reviewNavigation = apBatchReviewNavigation(rows, reviewQueue, activeId)
   const ready = rows.filter((row) => row.status === 'ready')
   const savedCount = rows.filter((row) => row.status === 'saved').length
   const unconfirmedCount = rows.filter((row) => row.status === 'unconfirmed').length
   const rejectedCount = rows.filter((row) => row.status === 'rejected').length
-  const reviewCount = rows.filter((row) => row.status === 'pending').length
-  const queuedForExtraction = rows.filter((row) => row.file && row.status === 'pending' && !row.extraction?.draft)
+  const queuedForExtraction = rows.filter(needsExtraction)
+  const needsUpload = queuedForExtraction.length > 0
+  const compactQueue = needsUpload && queuedForExtraction.length === rows.length
+  const pending = rows.filter((row) => row.status === 'pending' && !needsExtraction(row))
+  const reviewCount = pending.length
+  const nextReview = pending.includes(active) && reviewCount > 1
+    ? pending[(pending.indexOf(active) + 1) % reviewCount] : null
   const hasUnsaved = unpacking || rows.length > savedCount
 
   useEffect(() => {
@@ -112,8 +118,8 @@ export default function CreateApBatch() {
         }
       }
       if (mounted.current) {
+        if (queued.length) setExtractionProgress(null)
         setRows((current) => [...current, ...queued])
-        setExtractionProgress(null)
         setNotice(messages.join(' '))
       }
     } finally {
@@ -132,19 +138,15 @@ export default function CreateApBatch() {
     }
     updateRow(id, { ...result, lookup: result.review.lookup, status: 'ready', error: '', reviewIssue: '', reviewStep: 4,
       billSelectionOnly: false })
-    setActiveId(reviewNavigation.nextId)
+    setActiveId(nextReview?.id ?? null)
   }
 
-  function startReview(id) {
-    const queue = id ? [id] : rows.filter(row => row.status === 'pending').map(row => row.id)
-    setReviewQueue(queue)
-    setActiveId(queue[0] ?? null)
-  }
-
-  function skipReview(review) {
-    updateRow(activeId, { review, lookup: review.lookup, displayTotal: getApInvoiceTotals(review.invoice, review.lines).displayTotal,
-      payload: undefined, status: 'pending' })
-    setActiveId(reviewNavigation.nextId)
+  function skipReview(review, displayTotal) {
+    if (!nextReview) return
+    // Edited drafts must still be confirmed even if the B/L is changed in the queue.
+    updateRow(active.id, { review, lookup: review.lookup, displayTotal, payload: undefined,
+      billSelectionOnly: false, reviewStep: 4 })
+    setActiveId(nextReview.id)
   }
 
   async function changeBill(row, selectedId) {
@@ -195,14 +197,7 @@ export default function CreateApBatch() {
         uploadInProgress.current || extractionRun.current || billCheck.current) return
     const controller = new AbortController()
     extractionRun.current = controller
-    setExtractionProgress({ phase: 'extracting', processed: 0, uploaded: 0, total: queuedForExtraction.length })
-    const uploaded = new Set()
-    const extractDocument = (file, signal, row) => extractApInvoiceDocument(file, signal, {
-      onUploaded: () => {
-        uploaded.add(row.id)
-        if (mounted.current && extractionRun.current === controller) setExtractionProgress(current => ({ ...current, uploaded: uploaded.size }))
-      },
-    })
+    setExtractionProgress({ phase: 'extracting', processed: 0, total: queuedForExtraction.length })
     const codeCache = new Map()
     async function verifyCode(code, signal) {
       if (!codeCache.has(code)) codeCache.set(code, findApBillingCodes(code, signal).catch(error => { codeCache.delete(code); throw error }))
@@ -221,7 +216,7 @@ export default function CreateApBatch() {
       }
     }
     try {
-      await extractApBatchInvoices(queuedForExtraction, extractDocument, (id, result) => {
+      await extractApBatchInvoices(queuedForExtraction, extractApInvoiceDocument, (id, result) => {
         if (!mounted.current) return
         if (result.phase === 'extracted') {
           const { draft, preparation } = result.draft
@@ -230,7 +225,7 @@ export default function CreateApBatch() {
         }
         const error = result.phase === 'failed' ? apExtractionError(result.error) : ''
         updateRow(id, { extraction: { ...result, error } })
-      }, (progress) => { if (mounted.current) setExtractionProgress({ ...progress, uploaded: uploaded.size }) }, { signal: controller.signal, prepare: prepareAndCheck })
+      }, (progress) => { if (mounted.current) setExtractionProgress(progress) }, { signal: controller.signal, prepare: prepareAndCheck })
     } catch (error) {
       if (!mounted.current) return
       setRows((current) => current.map((row) => row.extraction?.phase === 'extracting'
@@ -243,7 +238,7 @@ export default function CreateApBatch() {
   }
 
   async function saveBatch() {
-    if (!canSaveApEdits || !ready.length || reviewCount || saveInProgress.current ||
+    if (!canSaveApEdits || !ready.length || needsUpload || reviewCount || saveInProgress.current ||
         uploadInProgress.current || extractionRun.current || billCheck.current) return
     saveInProgress.current = true
     setSaving(true)
@@ -262,9 +257,10 @@ export default function CreateApBatch() {
 
   if (active) {
     return <ApInvoiceForm key={active.id} batch={{
+      position: rows.indexOf(active) + 1, total: rows.length, remaining: reviewCount,
+      onSkip: nextReview ? skipReview : null,
       perDocumentVendor: true, defaultBillingCode: '', file: active.file, label: active.file?.name ?? 'Manual invoice',
       review: active.review, lookup: active.lookup, reviewStep: active.reviewStep, reviewIssue: active.reviewIssue,
-      ...reviewNavigation, hasNext: Boolean(reviewNavigation.nextId), onSkip: skipReview,
       onReview: (result) => markReady(active.id, result),
       extraction: active.extraction?.draft,
       onExtract: (draft) => updateRow(active.id, { extraction: { phase: 'extracted', draft } }),
@@ -297,41 +293,40 @@ export default function CreateApBatch() {
     </section>
 
     <section className="panel line-panel" aria-labelledby="ap-batch-review">
-      <header className="panel-heading">
+      <header className="panel-heading ap-queue-heading">
         <div>
-          <h2 id="ap-batch-review">{extracting ? '2. Extracting documents' : queuedForExtraction.length ? '2. Extract documents' : '2. Review and save invoices'}</h2>
-          <p>3Plus AI applies clean invoices and marks them Ready. Delivery orders are extracted for review, including documents without charges. Review flagged documents before saving to PLUS.</p>
+          <h2 id="ap-batch-review">{extracting ? '2. Extracting documents' : needsUpload ? '2. Extract documents' : '2. Review and save invoices'}</h2>
+          <p>{extracting ? 'You can review the results when processing finishes.'
+            : needsUpload ? 'Extract invoice details with 3PLUS AI before reviewing the batch.'
+            : 'Review flagged invoices before saving the batch to PLUS.'}</p>
         </div>
-        {apExtractionEnabled && rows.some((row) => row.file) && <div className="ap-batch-row-actions">
-          {extracting ? <button className="btn outline" type="button" title="Stop extraction" aria-label="Stop extraction" onClick={() => extractionRun.current?.abort()}><ActionIcon name="stop" /> Stop extraction</button>
-            : <button className="btn primary" type="button" disabled={busy || !queuedForExtraction.length}
-              title="Extract all documents" aria-label="Extract all documents" onClick={extractBatch}><ActionIcon name="extract" /> Extract documents ({queuedForExtraction.length})</button>}
-        </div>}
+        {extracting ? <button className="btn outline ap-queue-action" type="button" onClick={() => extractionRun.current?.abort()}>
+          <ActionIcon name="stop" /> Stop extraction</button>
+          : needsUpload ? <button className="btn primary ap-queue-action" type="button" disabled={busy} onClick={extractBatch}>
+            <ActionIcon name="extract" /> Extract documents ({queuedForExtraction.length})</button>
+          : reviewCount > 0 && <button type="button" className="btn primary ap-queue-action"
+            disabled={busy} onClick={() => setActiveId(pending[0].id)}>Review pending ({reviewCount})</button>}
       </header>
-      {!busy && reviewCount > 0 && rows.some(row => row.status === 'pending' && (row.extraction?.draft || row.extraction?.phase === 'failed' || !row.file)) &&
-        <div className="ap-batch-review-launch"><button className="btn primary" type="button" onClick={() => startReview()}>Review pending ({reviewCount})</button></div>}
-      <ApBatchProgress progress={extractionProgress} />
-      {extractionProgress && <p className="ap-step-note" role="status">
-        {extracting ? '3Plus AI: ' : extractionProgress.phase === 'stopped' ? 'Extraction stopped. Completed results are kept. '
-          : 'Extraction pass ended. '}
-        Processed {extractionProgress.processed} of {extractionProgress.total} files.
-        {extractionProgress.phase === 'waiting' && ' Waiting for the AI request limit; extraction will resume automatically.'}
-      </p>}
+      {extractionProgress && <ExtractionProgress progress={extractionProgress} running={extracting} />}
       {rows.length ? <>
         <div className="line-table-wrapper" role="region" aria-label="AP invoice batch queue" tabIndex={0}>
-          <table className="line-table ap-batch-table">
+          <table className="line-table ap-batch-table" data-compact={compactQueue}>
             <thead><tr>
-              <th scope="col">Source</th><th scope="col">Invoice / D/O #</th><th scope="col">Vendor</th><th scope="col">Shipment reference</th><th scope="col">B/L</th>
-              <th scope="col">Total</th><th scope="col">Status</th><th scope="col">Actions</th>
+              <th scope="col">Source</th>{!compactQueue && <><th scope="col">Invoice / D/O #</th><th scope="col">Vendor</th><th scope="col">Shipment reference</th><th scope="col">B/L</th>
+              <th scope="col">Total</th></>}<th scope="col">Status</th><th scope="col">Actions</th>
             </tr></thead>
             <tbody>{rows.map((row, index) => {
               const lookup = row.lookup ?? row.review?.lookup
               const options = lookup?.options?.filter(getApShipmentSource) ?? []
               const extracted = row.extraction?.draft
+              const queued = needsExtraction(row)
+              const failed = row.extraction?.phase === 'failed'
+              const status = !queued ? row.status : failed ? 'failed' : row.extraction?.phase === 'extracting' ? 'processing' : 'queued'
               return (
               <tr key={row.id}>
                 <td>{row.file?.name ?? `Manual invoice ${index + 1}`}</td>
-                <td>{row.payload?.invoiceNumber || row.review?.invoice?.invoiceNo || (extracted?.documentType === 'delivery_order' ? `D/O ${extracted.deliveryOrderNumber || 'not found'}` : extracted?.invoiceNumber) || '-'}</td>
+                {!compactQueue && <>
+                <td>{row.payload?.invoiceNumber || (extracted?.documentType === 'delivery_order' ? `D/O ${extracted.deliveryOrderNumber || 'not found'}` : extracted?.invoiceNumber) || '-'}</td>
                 <td>{row.review?.invoice?.vendor || extracted?.vendorMapping?.plusVendorName || extracted?.vendorName || '-'}
                   {row.payload?.payToCompanyId > 0 && <small>PLUS ID {row.payload.payToCompanyId}</small>}
                 </td>
@@ -352,22 +347,20 @@ export default function CreateApBatch() {
                     </option>)}
                   </select> : '-'}</td>
                 <td>{row.displayTotal ?? '-'}</td>
-                <td><strong data-status={row.status}>{row.status === 'pending' && row.file && !row.extraction?.draft && !row.review
-                  ? row.extraction?.phase === 'extracting' ? 'Processing' : row.extraction?.phase === 'failed' ? 'Needs review' : 'Awaiting extraction'
-                  : statusLabels[row.status]}</strong>
+                </>}
+                <td><strong data-status={status}>{statusLabels[status]}</strong>
                   {row.invoiceId && <small>PLUS ID {row.invoiceId}</small>}
                   {row.error && <small>{row.error}</small>}
                   {row.status === 'pending' && row.reviewIssue && <small>{row.reviewIssue}</small>}
-                  {row.status === 'pending' && row.extraction?.phase === 'extracting' && <small>Extracting with 3Plus AI...</small>}
                   {row.status === 'pending' && row.extraction?.phase === 'extracted' && !row.reviewIssue && <small>AI preview ready</small>}
-                  {row.status === 'pending' && row.extraction?.phase === 'failed' && <small>Extraction failed: {row.extraction.error}</small>}
+                  {queued && failed && <small> {row.extraction.error}</small>}
                 </td>
                 <td><div className="ap-batch-row-actions">
                   {!['saved', 'unconfirmed'].includes(row.status) && <>
-                    <button className="btn outline batch-icon-action" type="button" disabled={busy} aria-label={`Review invoice ${index + 1}`}
-                    title={row.review ? 'Review again' : 'Review'} onClick={() => startReview(row.id)}><ActionIcon name="view" /></button>
+                    {(!queued || failed) && <button className="btn outline batch-icon-action" type="button" disabled={busy} aria-label={`Review invoice ${index + 1}`}
+                      title={row.review ? 'Review again' : 'Review'} onClick={() => setActiveId(row.id)}><ActionIcon name="view" /></button>}
                     <button className="btn ghost batch-icon-action" type="button" disabled={busy} aria-label={`Remove invoice ${index + 1} from batch`}
-                      title="Remove invoice from batch" onClick={() => setRows((current) => current.filter((entry) => entry.id !== row.id))}><ActionIcon name="delete" /></button>
+                      title="Remove invoice from batch" onClick={() => { setExtractionProgress(null); setRows((current) => current.filter((entry) => entry.id !== row.id)) }}><ActionIcon name="delete" /></button>
                   </>}
                   {row.status === 'saved' && <Link className="btn outline batch-icon-action" to={`/ap-invoices/records/${row.invoiceId}/edit`}
                     title="Open invoice" aria-label="Open invoice" target="_blank" rel="noopener noreferrer"><ActionIcon name="open" /></Link>}
@@ -377,10 +370,11 @@ export default function CreateApBatch() {
             })}</tbody>
           </table>
         </div>
-        <p className="ap-step-note" role="status">{savedCount} saved / {ready.length} ready / {reviewCount} need review
+        {!compactQueue && <p className="ap-step-note" role="status">{savedCount} saved / {ready.length} ready / {reviewCount} need review
+          {needsUpload ? ` / ${queuedForExtraction.length} awaiting extraction` : ''}
           {rejectedCount > 0 ? ` / ${rejectedCount} rejected` : ''}
           {unconfirmedCount > 0 ? ` / ${unconfirmedCount} unconfirmed` : ''}.
-          {saving ? ' Keep this page open until saving finishes.' : ''}</p>
+          {saving ? ' Keep this page open until saving finishes.' : ''}</p>}
         {unconfirmedCount > 0 && <p><Link to="/ap-invoices" target="_blank" rel="noopener noreferrer">Check the AP invoice list</Link>
           {' '}before retrying an unconfirmed invoice.</p>}
         {!canSaveApEdits && <p className="ap-step-note">Saving requires the authenticated production portal.</p>}
@@ -389,7 +383,7 @@ export default function CreateApBatch() {
         {!busy && <Link className="btn ghost batch-icon-action" to="/ap-invoices" onClick={(event) => {
           if (hasUnsaved && !window.confirm('Leave this batch? Unsaved reviews will be lost.')) event.preventDefault()
         }} title={hasUnsaved ? 'Leave batch' : 'Back to AP invoices'} aria-label={hasUnsaved ? 'Leave batch' : 'Back to AP invoices'}><ActionIcon name="back" /></Link>}
-        <button className="btn primary batch-icon-action" type="button" disabled={busy || !ready.length || reviewCount > 0 || !canSaveApEdits}
+        <button className="btn primary batch-icon-action" type="button" disabled={busy || !ready.length || needsUpload || reviewCount > 0 || !canSaveApEdits}
           title={saving ? 'Saving batch...' : ready.length ? `Save ${ready.length} ready` : 'Save ready invoices'} aria-label={saving ? 'Saving batch...' : ready.length ? `Save ${ready.length} ready` : 'Save ready invoices'} onClick={saveBatch}><ActionIcon name="save" /></button>
       </div>
     </section>

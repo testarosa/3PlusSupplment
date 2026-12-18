@@ -20,27 +20,33 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
     public IActionResult GetSchema() => Ok(new OceanInboundDocuments(db).Schema());
 
     [HttpGet("companies")]
-    public async Task<IActionResult> Companies([FromQuery]string? search,[FromQuery]bool includeContact,CancellationToken token)
+    public async Task<IActionResult> Companies([FromQuery]string? search,[FromQuery]bool includeContact,CancellationToken token,[FromQuery]bool exactOnly=false)
     {
         var term=search?.Trim();if(string.IsNullOrEmpty(term))return Ok(Array.Empty<object>());
         if(term.Length>100)return BadRequest(new ProblemDetails{Title="Use a shorter company search."});
+        if(exactOnly)
+            return Ok(await db.TCompanies.AsNoTracking()
+                .AnyAsync(company=>company.FSname==term||company.FFname==term,token));
         var matches=db.TCompanies.AsNoTracking().Where(company=>company.FSname.StartsWith(term)||company.FFname.StartsWith(term))
             .OrderBy(company=>company.FSname).ThenBy(company=>company.FId).Take(15);
         if(!includeContact)
             return Ok(await matches.Select(company=>new {id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo}).ToListAsync(token));
 
-        var companies=await (from company in matches
+        return Ok(await CompanyContacts(db,matches,token));
+    }
+    internal sealed record CompanyContact(int Id,string Name,string FullName,string? BondNumber,string? FirmCode,
+        string? Address,string? City,string? State,string? PostalCode,string? Country,string? Phone,string? Fax);
+    internal static Task<List<CompanyContact>> CompanyContacts(PlusDbContext db,IQueryable<TCompany> matches,CancellationToken token)
+    {
+        return (from company in matches
             from contact in db.TCompanycontacts.AsNoTracking()
                 .Where(contact=>contact.FCompanyId==company.FId)
                 .OrderByDescending(contact=>contact.FPrimary=="1"||contact.FPrimary=="Y")
                 .ThenBy(contact=>contact.FId).Take(1).DefaultIfEmpty()
             orderby company.FSname,company.FId
-            select new {
-                id=company.FId,name=company.FSname,fullName=company.FFname,bondNumber=company.FBondNo,firmCode=company.FIatano,
-                address=company.FAddr,city=company.FCity,state=company.FState,postalCode=company.FZipCode,country=company.FCountry,
-                phone=contact==null?null:contact.FPhone,fax=contact==null?null:contact.FFax
-            }).ToListAsync(token);
-        return Ok(companies);
+            select new CompanyContact(company.FId,company.FSname,company.FFname,company.FBondNo,company.FIatano,
+                company.FAddr,company.FCity,company.FState,company.FZipCode,company.FCountry,
+                contact==null?null:contact.FPhone,contact==null?null:contact.FFax)).ToListAsync(token);
     }
     [HttpGet("carrier-by-scac")]
     public async Task<IActionResult> CarrierByScac([FromQuery]string? scac,CancellationToken token)
@@ -243,6 +249,36 @@ public sealed class OceanInboundWorkspaceController(PlusDbContext db, IConfigura
 
     private Task<string?> FindOperatorBranch(string actor, CancellationToken token) =>
         db.TUsers.AsNoTracking().Where(user => user.FUserId == actor).Select(user => user.FBranch).SingleOrDefaultAsync(token);
+
+    [HttpGet("container-allocation")]
+    public async Task<IActionResult> ContainerAllocation([FromQuery]string? reference,[FromQuery]string? container,CancellationToken token)
+    {
+        if (ValidateShipmentReader(out var actor) is { } rejected) return rejected;
+        var branch = await FindOperatorBranch(actor, token);
+        if (string.IsNullOrWhiteSpace(branch))
+            return Problem(title: "Your PLUS user needs a branch to search ocean inbound shipments.", statusCode: 403);
+        var term=reference?.Trim();var containerNo=container?.Trim();
+        if(string.IsNullOrWhiteSpace(term)||term.Length>100||containerNo?.Length>100)return BadRequest(new ProblemDetails{Title="Enter a master reference and optional container number of 100 characters or fewer."});
+        var masters=await db.TOimmains.AsNoTracking().Where(master=>master.FBranch==branch&&master.FRefNo==term).Select(master=>new {id=master.FId,reference=master.FRefNo,masterBill=master.FMblno,branch=master.FBranch}).Take(2).ToListAsync(token);
+        if(masters.Count==0)return NotFound(new ProblemDetails{Title="No master shipment has this reference."});
+        if(masters.Count!=1)return Conflict(new ProblemDetails{Title="The reference matches more than one master shipment."});
+        var master=masters[0];
+        var query=from house in db.TOihmains.AsNoTracking()
+            join allocation in db.TOihcontainers.AsNoTracking() on house.FId equals allocation.FOihblid
+            join box in db.TOimcontainers.AsNoTracking() on allocation.FOimcntId equals box.FId
+            where house.FOimblid==master.id&&box.FOimblid==master.id
+            select new {allocation,house,box};
+        if(!string.IsNullOrEmpty(containerNo))query=query.Where(row=>row.box.FContainerNo==containerNo);
+        var rows=await query.OrderBy(row=>row.allocation.FId).Select(row=>new ContainerPackageSource(row.allocation.FId,row.house.FId,row.house.FHblno,row.house.FCustomer,row.box.FId,row.box.FContainerNo,row.allocation.FPkgs)).Take(10001).ToListAsync(token);
+        if(rows.Count>10000)return BadRequest(new ProblemDetails{Title="This master has too many allocations. Select one container."});
+        if(rows.Count==0)return NotFound(new ProblemDetails{Title="No house-container package allocations match this master and container."});
+        try{
+            var groups=OceanContainerAllocations.Group(rows);
+            var ids=groups.SelectMany(group=>group.Customers).Select(customer=>customer.CustomerId).Distinct().ToList();
+            var customers=await db.TCompanies.AsNoTracking().Where(company=>ids.Contains(company.FId)&&company.FId>0).Select(company=>new {id=company.FId,name=company.FSname,fullName=company.FFname}).ToListAsync(token);
+            return Ok(new {master,containers=groups.Select(group=>new {group.ContainerNo,group.ContainerId,group.Packages,group.Customers,revision=OceanContainerAllocations.Revision(master.id,master.reference,master.masterBill,master.branch,rows.Where(row=>row.ContainerNo.Trim().ToUpper()==group.ContainerNo))}),customers,revision=OceanContainerAllocations.Revision(master.id,master.reference,master.masterBill,master.branch,rows)});
+        }catch(InboundValidationException error){return BadRequest(new ProblemDetails{Title=error.Message});}
+    }
 
     [HttpPost("shipments/schedule")]
     public async Task<IActionResult> UpdateSchedule(InboundScheduleRequest request,CancellationToken token)

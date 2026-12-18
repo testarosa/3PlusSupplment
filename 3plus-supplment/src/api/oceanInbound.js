@@ -11,6 +11,11 @@ export async function getOceanShipmentSummary(id, houseId, signal) {
  if (!data?.facts) throw Error('Saved shipment details could not be loaded.')
  return data
 }
+export async function hasOceanCompanyName(search,signal){
+ const {data}=await axios.get(base+'/companies',{params:{search,exactOnly:true},signal,timeout:15000})
+ if(typeof data!=='boolean')throw Error('Unexpected company check response.')
+ return data
+}
 export async function findOceanInboundCompanies(search,signal,includeContact=false){const {data}=await axios.get(base+'/companies',{params:{search,includeContact:includeContact||undefined},signal,timeout:15000});return data}
 export async function findOceanInboundCharges(search,signal){const {data}=await axios.get(base+'/billing-codes',{params:{search},signal,timeout:15000});return data}
 export async function saveOceanInbound(document){
@@ -21,12 +26,14 @@ export async function saveOceanInbound(document){
 }
 export function oceanInboundError(error){return Object.values(error.response?.data?.errors??{}).flat().find(value=>typeof value==='string')||error.response?.data?.message||error.response?.data?.title||error.message||'Could not load ocean inbound shipments.'}
 
-export async function extractOceanMblDocument(file,signal,documentType){
+export async function extractOceanMblDocument(file,signal,documentType,onUploaded){
  if(!PORTAL_API_PATH)throw Error('Use AI extraction from the signed-in HTTPS portal.')
  const mime=/\.xls$/i.test(file.name)?'application/vnd.ms-excel':/\.xlsx$/i.test(file.name)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\.pdf$/i.test(file.name)?'application/pdf':/\.png$/i.test(file.name)?'image/png':'image/jpeg'
- const {data}=await axios.post(PORTAL_API_PATH+'/ocean-inbound-ai/extract',file,{params:documentType?{documentType}:undefined,headers:{'Content-Type':mime},timeout:120000,signal})
+ const {data,headers}=await axios.post(PORTAL_API_PATH+'/ocean-inbound-ai/extract',file,{params:documentType?{documentType}:undefined,headers:{'Content-Type':mime},timeout:120000,signal,
+  onUploadProgress:({loaded,total})=>{if(loaded>=(total||file.size))onUploaded?.()}})
  if(!Array.isArray(data?.shipments)||(!data.shipments.length&&!data.unassignedHouses?.length))throw Error('No master or house B/L found.')
- return data
+ if(headers?.['x-bill-pdf'])return {...data,pdfMode:headers['x-bill-pdf']}
+ return headers?.['x-isf-mode'] ? {...data,isfMode:headers['x-isf-mode']} : data
 }
 
 export async function findOceanInboundPorts(search,signal){const {data}=await axios.get(base+'/ports',{params:{search},signal,timeout:15000});return data}
@@ -49,5 +56,11 @@ export async function updateOceanInboundSchedule(request){
  if(!canSaveOceanInbound)throw Error('Update shipment dates from the authenticated HTTPS portal.')
  const {data}=await axios.post(base+'/shipments/schedule',request,{timeout:60000})
  if(data?.updatedCount!==request.shipments.length)throw Error('PLUS did not confirm every selected date update. Reload the list before retrying.')
+ return data
+}
+
+export async function getOceanContainerAllocation(reference,container,signal){
+ const {data}=await axios.get(base+'/container-allocation',{params:{reference,container:container||undefined},signal,timeout:25000})
+ if(!data?.master?.id||!Array.isArray(data.containers)||!Array.isArray(data.customers)||!data.revision)throw Error('PLUS returned incomplete container package data.')
  return data
 }
