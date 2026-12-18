@@ -126,7 +126,10 @@ static class OceanMblExtraction
         foreach(var house in houses.EnumerateArray()){
             foreach(var field in house.GetProperty("fields").EnumerateObject()){
                 if(strings.Contains(field.Name)){if(field.Value.ValueKind is not(JsonValueKind.String or JsonValueKind.Null)||field.Value.GetString()?.Length>10000)return false;}
-                else if(field.Name=="fItdate") { if(field.Value.ValueKind!=JsonValueKind.Null && (field.Value.ValueKind!=JsonValueKind.String || !DateOnly.TryParseExact(field.Value.GetString(),"yyyy-MM-dd",out var date) || date.Year<1900 || date>new DateOnly(2079,6,6)))return false; }
+                else if(field.Name=="releaseKind") {
+                    if(field.Value.ValueKind!=JsonValueKind.Null && (field.Value.ValueKind!=JsonValueKind.String || field.Value.GetString() is not ("original" or "surrendered")))return false;
+                }
+                else if(field.Name is "fItdate" or "fObldate") { if(field.Value.ValueKind!=JsonValueKind.Null && (field.Value.ValueKind!=JsonValueKind.String || !DateOnly.TryParseExact(field.Value.GetString(),"yyyy-MM-dd",out var date) || date.Year<1900 || date>new DateOnly(2079,6,6)))return false; }
                 else if(numbers.Contains(field.Name)){if(!ValidCargo(field.Value,field.Name=="fPkgs"))return false;}
                 else return false;
             }

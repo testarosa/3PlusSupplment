@@ -1,8 +1,9 @@
-import {newInboundHouse,newInboundRow} from './oceanInboundData.js'
+import {inboundFlag,newInboundHouse,newInboundRow} from './oceanInboundData.js'
 import {AI_DEFAULT_CONTAINER_SIZE} from './oceanAiDefaults.js'
 export const hblInBondFields=['fItno','fItdate','fItplace']
 export const hblCustomsFields=['fCustomStatus','fClearDate','fFdahold','fFdarlsDate']
-export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure',...hblInBondFields,...hblCustomsFields]
+const hblReleaseFields=['fExpRls','fOblcol','fObldate']
+export const hblFields=['fHblno','fAmsblno','fIsfno','fCustRefNo','fReceiptPlace','fCommodity','fPkgs','fPunit','fKgs','fLbs','fCbm','fMark','fMarkPkg','fDescription','fMarkGross','fMarkMeasure',...hblInBondFields,...hblCustomsFields,...hblReleaseFields]
 export const housePartyFields={customer:{name:'customerName',id:'fCustomer'},shipper:{name:'shipperName',id:'fShipper',companion:'fSname'},consignee:{name:'consigneeName',id:'fConsignee',companion:'fCname'},notify:{name:'notifyName',id:'fNotify',companion:'fNname'},broker:{name:'brokerName',id:'fBroker',companion:'fBname',textLookup:true}}
 export const houseBillKey=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'')
 export function splitHouseParty(value){
@@ -102,6 +103,21 @@ export function selectHouseCompany(review,role,company){
  const block=houseNotifyBlock({...company,name},'',details)
  return {...next,partyNames:{...review.partyNames,notifyName:block}}
 }
+export function changeHouseRelease(fields,name,value,today){
+ const next={...fields,[name]:value}
+ if(name==='fExpRls'&&inboundFlag(value))return {...next,fOblcol:'',fObldate:''}
+ if(name==='fOblcol'){
+  if(inboundFlag(value))return {...next,fExpRls:'',fObldate:fields.fObldate||today}
+  next.fObldate=''
+ }
+ return next
+}
+export function initialHouseRelease(house,today){
+ const kinds=house.release.releaseKind||[],dates=house.release.fObldate||[]
+ if(kinds.length!==1)return {}
+ if(kinds[0].value==='surrendered')return {fExpRls:'1'}
+ return {fOblcol:'1',fObldate:dates.length>1?'':dates[0]?.value||today}
+}
 export function groupHouseSources(sources){
  const groups=new Map()
  const add=createPreferredBillValues()
@@ -109,9 +125,14 @@ export function groupHouseSources(sources){
  const houseOrder=new Set(ranked.map(({house})=>houseBillKey(house.fields?.fHblno)).filter(Boolean))
  ranked.sort((a,b)=>b.priority-a.priority)
  for(const {name,house,priority} of ranked){const key=houseBillKey(house.fields?.fHblno);if(!key)continue
-  if(!groups.has(key))groups.set(key,{key,number:house.fields.fHblno,values:{},parties:{},containers:new Map(),sources:[],warnings:[],containerPriority:-1})
+  if(!groups.has(key))groups.set(key,{key,number:house.fields.fHblno,release:{},values:{},parties:{},containers:new Map(),sources:[],warnings:[],containerPriority:-1})
   const group=groups.get(key);if(!group.sources.includes(name))group.sources.push(name)
-  for(const field of hblFields)add(group.values,field,house.fields?.[field],name,priority)
+  for(const field of hblFields)if(!hblReleaseFields.includes(field))add(group.values,field,house.fields?.[field],name,priority)
+  const {releaseKind,fObldate}=house.fields
+  if(priority>=3&&['original','surrendered'].includes(releaseKind)){
+   add(group.release,'releaseKind',releaseKind,name,priority)
+   if(releaseKind==='original')add(group.release,'fObldate',fObldate,name,priority)
+  }
   for(const party of Object.values(housePartyFields))add(group.parties,party.name,house.parties?.[party.name],name,priority)
   for(const row of house.containers||[]){
    const number=houseBillKey(row.containerNumber)
@@ -139,6 +160,10 @@ export function applyReviewedHouses(document,schema,reviews){
   if(!key)throw Error('Enter a number for every included house B/L.')
   if(key===houseBillKey(document.master.fields.fMblno))throw Error(`${number} is the master number. Enter the actual house B/L number.`)
   if(seen.has(key))throw Error(`House B/L ${number} already exists on this master. Review the existing house instead of importing it again.`)
+  if(inboundFlag(review.fields.fOblcol)){
+   if(inboundFlag(review.fields.fExpRls))throw Error(number+': choose either Express Release or Original B/L Received.')
+   if(!review.fields.fObldate)throw Error(number+': enter the original B/L received date.')
+  }
   const house=newInboundHouse(schema,document.master)
   for(const field of schema.house){if(!hblFields.includes(field.name)||!Object.hasOwn(review.fields,field.name))continue;const value=review.fields[field.name];if(value==null||value==='')continue
    if(field.maxLength>0&&String(value).length>field.maxLength)throw Error(`${number}: ${field.label} exceeds ${field.maxLength} characters.`)

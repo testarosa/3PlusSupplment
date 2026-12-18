@@ -1,5 +1,8 @@
 import {useEffect,useId,useRef,useState} from 'react'
 import OceanCompanyMapping from './OceanCompanyMapping'
+import {todayForApInput} from '../apInvoiceFormData.js'
+import {inboundFlag} from '../oceanInboundData.js'
+import {changeHouseRelease,initialHouseRelease} from '../oceanHblImport.js'
 import OceanHouseCustomsFields from './OceanHouseCustomsFields'
 import './OceanSourceChoices.css'
 import {isInboundRequiredMissing} from '../oceanFieldValidation.js'
@@ -37,11 +40,32 @@ export default function OceanHouseImportReview({houses,document,schema,Lookup,di
  const existingKeys=document.houses.map(row=>houseBillKey(row.fields.fHblno)).join('|')
  const [reviews,setReviews]=useState({}),[selectedHouse,setSelectedHouse]=useState(''),[visited,setVisited]=useState({}),edited=useRef(false),callback=useRef(onChange);callback.current=onChange
  const tabId=useId(),activeHouse=houses.some(house=>house.key===selectedHouse)?selectedHouse:houses[0]?.key
- useEffect(()=>{setReviews(old=>Object.fromEntries(houses.map(house=>[house.key,{...(old[house.key]||{include:true,fields:single(house.values),...initialHouseParties(house.parties),companies:{},containers:house.containers.map(row=>({containerNumber:row.number,include:true,...single(row.values)}))}),...(document.houses.some(row=>houseBillKey(row.fields.fHblno)===house.key)?{include:false}:{})}])))},[houses,existingKeys])
+ useEffect(()=>{setReviews(old=>Object.fromEntries(houses.map(house=>[house.key,{...(old[house.key]||{include:true,fields:{...single(house.values),...initialHouseRelease(house,todayForApInput())},...initialHouseParties(house.parties),companies:{},containers:house.containers.map(row=>({containerNumber:row.number,include:true,...single(row.values)}))}),...(document.houses.some(row=>houseBillKey(row.fields.fHblno)===house.key)?{include:false}:{})}])))},[houses,existingKeys])
  useEffect(()=>{callback.current(Object.values(reviews),edited.current);edited.current=false},[reviews])
  function update(key,change){edited.current=true;setReviews(old=>({...old,[key]:change(old[key])}))}
  if(!houses.length)return null
  return <section className="oi-house-import"><h3>House B/Ls · {houses.length}</h3><p>Extracted houses are included by default. Uncheck <strong>Include this house</strong> for any house you do not want to apply. Existing houses are kept. The House B/L takes precedence over conflicting ISF values.</p><div className="oi-house-review-tabs" role="tablist" aria-label="House B/L review">{houses.map((house,index)=><button key={house.key} type="button" role="tab" id={tabId+'-tab-'+index} aria-controls={tabId+'-panel-'+index} aria-selected={activeHouse===house.key} tabIndex={activeHouse===house.key?0:-1} onClick={()=>selectHouse(house.key)} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?houses.length-1:(index+(event.key==='ArrowRight'?1:-1)+houses.length)%houses.length;selectHouse(houses[next].key);event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next].focus()}}}><span>{house.number}</span><small>{document.houses.some(row=>houseBillKey(row.fields.fHblno)===house.key)?'Already added':reviews[house.key]?.include?'Included':'Not included'}</small></button>)}</div><p className="oi-house-review-position">House {houses.findIndex(house=>house.key===activeHouse)+1} of {houses.length} · {Object.values(reviews).filter(row=>row.include).length} included</p>{houses.map((house,index)=>{const review=reviews[house.key];if(!review)return null;const exists=document.houses.some(row=>houseBillKey(row.fields.fHblno)===house.key);return <article key={house.key} className="oi-house-import-card" role="tabpanel" id={tabId+'-panel-'+index} aria-labelledby={tabId+'-tab-'+index} hidden={activeHouse!==house.key}><header><strong>{house.number}</strong><label className="oi-check"><input type="checkbox" disabled={disabled||exists} checked={!exists&&review.include} onChange={event=>update(house.key,current=>({...current,include:event.target.checked}))}/><span>{exists?'Already on this master':'Include this house'}</span></label></header><div className="oi-house-review-body">{(activeHouse===house.key||visited[house.key])&&<><p className="oi-ai-sources">Sources: {house.sources.join(' · ')}</p><div className="oi-house-import-fields">{hblFields.filter(name=>house.values[name]?.length&&!hblInBondFields.includes(name)&&!hblCustomsFields.includes(name)).map(name=>{const field=schema.house.find(field=>field.name===name);return <label className={'oi-field'+(field?.kind==='textarea'?' oi-wide':'')+(isInboundRequiredMissing(field,review.fields)?' is-required-missing':'')} key={name}><span>{field?.label||name}{field?.required?' *':''}{field?.maxLength?` · max ${field.maxLength}`:''}</span>{house.values[name].length>1&&<SourceChoices options={house.values[name]} value={review.fields[name]} disabled={disabled||exists} label="Conflicting source values" onChange={value=>update(house.key,current=>({...current,fields:{...current.fields,[name]:value}}))}/>}{field?.kind==='textarea'?<textarea required={field?.required} aria-invalid={isInboundRequiredMissing(field,review.fields)||undefined} disabled={disabled||exists} rows={name==='fDescription'?7:4} value={review.fields[name]??''} onChange={event=>update(house.key,current=>({...current,fields:{...current.fields,[name]:event.target.value}}))}/>:<input required={field?.required} aria-invalid={isInboundRequiredMissing(field,review.fields)||undefined} disabled={disabled||exists} type={field?.kind==='number'?'number':'text'} step="any" min={field?.kind==='number'?0:undefined} value={review.fields[name]??''} onChange={event=>update(house.key,current=>({...current,fields:{...current.fields,[name]:event.target.value}}))}/>}</label>})}</div>
+ <fieldset className="oi-house-customs-prefill" disabled={disabled||exists}>
+  <legend>House B/L release</legend>
+  {house.release.releaseKind?.length>1&&<p role="alert">Conflicting release markings. Check this house bill and choose the correct status.</p>}
+  <div className="oi-house-import-fields">
+   {[['fExpRls','Express Release'],['fOblcol','Original B/L Received']].map(([name,label])=>
+    <label className="oi-field oi-check" key={name}>
+     <input type="checkbox" checked={inboundFlag(review.fields[name])} onChange={event=>{
+      const value=event.target.checked?'1':''
+      update(house.key,current=>({...current,fields:changeHouseRelease(current.fields,name,value,todayForApInput())}))
+     }}/><span>{label}</span>
+    </label>)}
+   <label className={'oi-field'+(inboundFlag(review.fields.fOblcol)&&!review.fields.fObldate?' is-required-missing':'')}>
+    <span>Received date</span>
+    <input type="date" min="1900-01-01" max="2079-06-06" disabled={!inboundFlag(review.fields.fOblcol)} value={review.fields.fObldate||''} onChange={event=>{
+     const value=event.target.value
+     update(house.key,current=>({...current,fields:{...current.fields,fObldate:value}}))
+    }}/>
+   </label>
+  </div>
+  {inboundFlag(review.fields.fOblcol)&&<small>{house.release.fObldate?.length>1?'Conflicting receipt dates. Enter the correct date.':house.release.fObldate?.length?'Confirm the receipt date before saving.':'The received date defaults to today. Confirm when you received the original before saving.'}</small>}
+ </fieldset>
  <OceanHouseCustomsFields schema={schema} fields={review.fields} disabled={disabled||exists} onChange={(name,value)=>update(house.key,current=>({...current,fields:{...current.fields,[name]:value}}))}/>
  <fieldset className="oi-house-it-prefill"><legend>I.T. / In-bond information</legend><div className="oi-house-import-fields">{hblInBondFields.map(name=>{
   const field=schema.house.find(item=>item.name===name),label={fItno:'I.T. No.',fItdate:'I.T. Date',fItplace:'I.T. Place'}[name],options=house.values[name]||[]

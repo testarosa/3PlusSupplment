@@ -47,6 +47,10 @@ using(var spec=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseD
 var linkedHouse="""{"complete":true,"documentKind":"house","shipments":[{"fields":{"fMblno":"M1"},"houses":[{"fields":{"fHblno":"H1","fPkgs":3},"parties":{},"containers":[],"warnings":[]}],"warnings":[]}],"unassignedHouses":[]}""";
 Check(OceanMblExtraction.ReadHouse(linkedHouse)!=null && OceanMblExtraction.ReadHouse(houseDraft)!=null,"Compact and unassigned house bills accepted.");
 Check(OceanMblExtraction.ReadHouse(linkedHouse.Replace("M1",""))==null && OceanMblExtraction.ReadHouse(linkedHouse.Replace(":3",":-3"))==null,"Invalid links and negative quantities rejected.");
+var releaseDraft=linkedHouse.Replace("\"fPkgs\":3","\"fPkgs\":3,\"releaseKind\":\"original\",\"fObldate\":\"2026-12-05\"");
+Check(OceanMblExtraction.ReadHouse(releaseDraft)!=null,"Original and received date accepted");
+Check(OceanMblExtraction.ReadHouse(releaseDraft.Replace("original","other"))==null,"Unexpected release type rejected");
+Check(OceanMblExtraction.ReadHouse(releaseDraft.Replace("2026-12-05","2026-02-30"))==null,"Invalid receipt date rejected");
 var itDraft=houseDraft.Replace("\"fHblno\":\"HBL1\"","\"fHblno\":\"HBL1\",\"fItno\":\"IT123456789\",\"fItdate\":\"2026-12-11\",\"fItplace\":\"LOS ANGELES\"");
 Check(OceanMblExtraction.Read(itDraft)!=null,"House I.T. number, date and place are accepted.");
 Check(OceanMblExtraction.Read(itDraft.Replace("2026-12-11","2026-02-30"))==null,"Invalid I.T. date is rejected.");

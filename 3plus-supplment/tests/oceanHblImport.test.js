@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {groupHouseSources,unassignedHouseSources,applyReviewedHouses,initialHouseParties,changeHouseParty,selectHouseCompany,fitBrokerAddress,houseBrokerBlock,houseNotifyBlock} from '../src/oceanHblImport.js'
+import {changeHouseRelease,initialHouseRelease,groupHouseSources,unassignedHouseSources,applyReviewedHouses,initialHouseParties,changeHouseParty,selectHouseCompany,fitBrokerAddress,houseBrokerBlock,houseNotifyBlock} from '../src/oceanHblImport.js'
 import {groupMblExtractions} from '../src/oceanMblImport.js'
 const schema={house:[{name:'fHblno',kind:'text',maxLength:20},{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCommodity',kind:'text',maxLength:100},{name:'fCustomer',kind:'company'},{name:'fShipper',kind:'company',companion:'fSname',companionMaxLength:50}],container:[{name:'fContainerNo'}],allocation:[{name:'fPkgs',kind:'number'},{name:'fKgs',kind:'number'},{name:'fCbm',kind:'number'}]}
 const doc=()=>({master:{key:'m1',fields:{fMblno:'MASTER',fFinalDest:'SAVANNAH',fFcode:1}},containers:[{key:'c1',fields:{fContainerNo:'TEMU7664809',fPkgs:36}}],houses:[],companies:{},bondNumbers:{},charges:[{id:1}]})
@@ -293,4 +293,25 @@ test('notify uses its own company ID and preserves the source name for both mapp
   assert.equal(chosen.companies.consignee,draft.companies.consignee)
   assert.equal(chosen.companies.customer,draft.companies.customer)
  }
+})
+
+test('release comes from each HBL, never from the master or ISF',()=>{
+ const source=(fHblno,releaseKind,fObldate,documentKind='house')=>({name:'test.pdf',documentKind,house:{fields:{fHblno,releaseKind,fObldate}}})
+ const groups=groupHouseSources([source('A','surrendered'),source('B','original'),source('C','original','2026-12-05'),source('D','original',null,'master'),source('B','surrendered',null,'isf'),source('E','original'),source('E','surrendered')])
+ const today='2026-12-18'
+ const releases=groups.map(h=>initialHouseRelease(h,today))
+ assert.deepEqual(releases,[{fExpRls:'1'},{fOblcol:'1',fObldate:today},{fOblcol:'1',fObldate:'2026-12-05'},{},{}])
+ const express=changeHouseRelease(releases[1],'fExpRls','1',today)
+ assert.deepEqual(express,{fExpRls:'1',fOblcol:'',fObldate:''})
+ assert.deepEqual(changeHouseRelease(express,'fOblcol','1',today),{fExpRls:'',fOblcol:'1',fObldate:today})
+})
+test('HBL release flags and edited receipt date reach the correct PLUS house fields',()=>{
+ const metadata={...schema,house:[...schema.house,{name:'fExpRls',kind:'flag'},{name:'fOblcol',kind:'flag'},{name:'fObldate',kind:'date'}]}
+ const a=review('A',1),b=review('B',1)
+ Object.assign(a.fields,{fExpRls:'1'})
+ Object.assign(b.fields,{fOblcol:'1',fObldate:'2026-12-07'})
+ const saved=applyReviewedHouses(doc(),metadata,[a,b]).houses
+ assert.deepEqual(saved.map(({fields:f})=>[f.fExpRls,f.fOblcol,f.fObldate]),[['1','',null],['','1','2026-12-07']])
+ b.fields.fObldate=''
+ assert.throws(()=>applyReviewedHouses(doc(),metadata,[b]),/received date/)
 })

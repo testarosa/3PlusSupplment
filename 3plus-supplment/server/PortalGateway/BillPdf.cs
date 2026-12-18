@@ -70,6 +70,7 @@ sealed class BillPdf
         The server already read the house number, cargo totals, containers and printed body. Do not repeat them.
         Only set masterNumber for an explicitly labeled master B/L. Missing master is normal. Booking and invoice numbers are not B/L numbers.
         Use fCustRefNo only for explicit customer reference. fCommodity is a concise description. fItdate uses yyyy-MM-dd.
+        For each actual HBL only, set releaseKind to surrendered for a clear SURRENDER, SURRENDERED, EXPRESS RELEASE or TELEX RELEASE stamp/status, or original for an explicit ORIGINAL bill designation. A surrender stamp overrides an ORIGINAL heading. Never infer status from filenames, standard terms, number of originals, an ISF, an MBL or another house. COPY, NON-NEGOTIABLE, DRAFT, CHECK and unclear cases are null unless explicitly surrendered. Set fObldate only for an original with an explicitly labeled original bill receipt date (yyyy-MM-dd), never an issue, cargo receipt, shipment or on-board date. Otherwise use null.
         customerName is explicit bill-to/customer only. For shipper, consignee, notify and customs broker give company on line one,
         then street, city/state/postal code, country, TEL and FAX on separate lines. Keep distinct districts. Omit missing lines,
         contact names, email and IDs. Preserve telephone extensions and fax digits. For notify SAME AS ABOVE or SAME AS CONSIGNEE use "=consignee".
